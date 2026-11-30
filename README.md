@@ -1,5 +1,18 @@
 ﻿# Adaptive Pathogen Surveillance (APS)
 
+## Completed CSC 4240 project
+
+The final simulation, trained-model workflow, Streamlit dashboard, evaluation scripts, and setup instructions are on the [feature/demo-ready-aps branch](https://github.com/matthew-richardson-ai/aps-pathogen-surveillance-simulation/tree/feature/demo-ready-aps). This `main` branch contains the earlier course checkpoint; its dependency list has been synchronized, but it does not contain the final dashboard.
+
+To clone and run the completed version, use:
+
+```bash
+git clone --branch feature/demo-ready-aps --single-branch https://github.com/matthew-richardson-ai/aps-pathogen-surveillance-simulation.git
+cd aps-pathogen-surveillance-simulation
+```
+
+Then follow the [completed project setup instructions](https://github.com/matthew-richardson-ai/aps-pathogen-surveillance-simulation/blob/feature/demo-ready-aps/README.md#run-the-project).
+
 ## Pathogen Surveillance Simulation
 
 APS is an undergraduate artificial intelligence project investigating whether AI can identify the likely source of a simulated outbreak from imperfect environmental sensor data, and whether targeted additional sampling can improve that prediction.
