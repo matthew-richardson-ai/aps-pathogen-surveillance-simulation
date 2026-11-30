@@ -42,6 +42,16 @@ py -3.11 -m venv .venv
 
 If the `py` launcher is unavailable, use `python -m venv .venv` after checking that `python --version` reports Python 3.11. If PowerShell blocks activation, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` and try the activation command again. This changes the policy only for that terminal session.
 
+If activation or the launcher is unavailable but Python is installed, use the full path to its executable to create the environment (adjust the path for your installation):
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe" -m venv .venv
+```
+
+You can then run every project command without activation by using `.\.venv\Scripts\python.exe` in place of `python`. Python 3.11 is the tested project target; other Python versions are not guaranteed to reproduce the same results.
+
+Virtual environments are machine-specific. If the project is stored in OneDrive, keep the virtual environment outside the synchronized folder when possible. Do not copy a virtual environment between computers. A missing base Python executable requires recreating the environment with an installed Python interpreter, not changing the simulation source code.
+
 **2. Install the dependencies.**
 
 ```powershell
@@ -166,7 +176,7 @@ python -m pytest -q
 If something does not start:
 
 - **"No APS training dataset found":** Check that the CSV files in `Justin/Data/` or `Team/Justin/Data/` were included.
-- **"No module named streamlit" or another missing package:** Activate the virtual environment and rerun `python -m pip install -r requirements.txt`.
+- **"No module named streamlit", "No module named plotly", or another missing package:** Confirm that you are using the completed branch and its root `requirements.txt`. On Windows, run `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`, then `.\.venv\Scripts\python.exe -m pip check`. On macOS or Linux, use the activated environment and `python -m pip install -r requirements.txt` followed by `python -m pip check`. Relaunch the dashboard using the same environment.
 - **Repeated-trial results are unavailable in the dashboard:** Run `python Scripts/prepare_demo_results.py` from the project root and reload the page.
 - **The browser does not open automatically:** Use the local URL printed by Streamlit.
 
