@@ -26,6 +26,7 @@ DATASET_LABELS = {
     "outbreak_dataset_20261101_230700_744788.csv": "APS Synthetic Benchmark (10K)",
     "outbreak_dataset_20261031_141822_467711.csv": "Legacy Sensor Set A",
     "outbreak_dataset_20261031_173409_899304.csv": "Legacy Sensor Set B",
+    "metec_2022_methane_real_aps.csv": "METEC Real Methane — Pilot",
 }
 
 
@@ -42,6 +43,7 @@ def bundled_dataset_paths(root: Path) -> list[Path]:
     paths = []
     for relative in ("Team/Justin/Data", "Justin/Data"):
         paths.extend((root / relative).glob("outbreak_dataset_*.csv"))
+    paths.extend((root / "Data" / "External").glob("*_real_aps.csv"))
     return sorted(paths, key=lambda path: path.name, reverse=True)
 
 
@@ -68,7 +70,13 @@ def validate_dataset_frame(frame: pd.DataFrame) -> None:
     if absent:
         raise ValueError("Dataset missing columns: " + ", ".join(sorted(absent)))
     if frame.empty:
-        raise ValueError("Dataset contains no simulated events")
+        raise ValueError("Dataset contains no records")
+    if "data_domain" in frame:
+        domains = set(frame["data_domain"].dropna().astype(str))
+        if len(domains) > 1 or (frame["data_domain"].isna().any()):
+            raise ValueError("A dataset must describe a single measurement domain")
+        if domains - {"synthetic_aps", "metec_real"}:
+            raise ValueError("Unrecognized dataset measurement domain")
     if frame["run_id"].isna().any() or frame["run_id"].duplicated().any():
         raise ValueError("Each run_id must identify a unique simulated scenario")
 
@@ -120,6 +128,14 @@ def dataset_profile(frame: pd.DataFrame) -> dict:
         "validation": int(counts.get("validation", 0)),
         "test": int(counts.get("test", 0)),
         "source_zones": int(frame["true_source_node"].nunique()),
+        "measurement_domain": (
+            frame["data_domain"].iloc[0]
+            if "data_domain" in frame else "synthetic_aps"
+        ),
+        "independent_events": (
+            int(frame["group_id"].nunique())
+            if "group_id" in frame else len(frame)
+        ),
         "scenario_types": sorted(frame["scenario_type"].dropna().astype(str).unique())
             if "scenario_type" in frame else [],
     }
