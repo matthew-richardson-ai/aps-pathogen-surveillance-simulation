@@ -9,7 +9,7 @@ from Localization.dataset_catalog import (
     ZONES, bundled_dataset_paths, dataset_profile, read_dataset,
     validate_dataset_frame,
 )
-from Localization.ml_pipeline import train_models
+from Localization.ml_pipeline import default_dataset_path, train_models
 from Simulation.facility import build_facility
 from Simulation.outbreak import expected_signals
 from Simulation.sensors import observe_signals
@@ -105,3 +105,14 @@ def test_upload_does_not_allow_arbitrary_or_empty_data(tmp_path):
         read_dataset(dataset_bytes=b"")
     with pytest.raises(ValueError, match="not both"):
         read_dataset(dataset_path=tmp_path / "unused.csv", dataset_bytes=b"x")
+
+
+def test_default_committed_dataset_has_compatible_schema_and_splits():
+    """The dashboard default should be usable without uploading anything."""
+    source = default_dataset_path()
+    assert source.name == "outbreak_dataset_20261101_230700_744788.csv"
+    details = dataset_profile(read_dataset(dataset_path=source))
+    assert details["rows"] == 10_000
+    assert 0 < details["train"] < details["rows"]
+    assert 0 < details["test"] < details["rows"]
+    assert details["source_zones"] == 8
