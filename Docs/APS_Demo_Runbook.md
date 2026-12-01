@@ -29,56 +29,60 @@ These output files are *not automatically part of GitHub*. Review their values a
 
 For a presentation on another computer, bring the exact code branch, Python environment instructions, and CSV files. Test the projector resolution and browser zoom, and launch Streamlit before the audience arrives. Keep the terminal minimized but running.
 
-## Five-minute presentation sequence
+## Short classroom demonstration (two tabs, about three minutes)
 
-### 0:00–0:45 | Why APS exists — Matthew or designated opening speaker
+The first two dashboard tabs are deliberately arranged for this sequence.
+There is no need to show every panel. Start Streamlit before presenting and,
+if possible, generate the saved experiment CSV files in advance.
 
-Suggested wording:
+### 0:00 to 0:25 | Introduce APS (Matthew)
 
-> Our question is whether a machine-learning system can identify a hidden contamination source from incomplete environmental readings. We model an eight-zone connected facility and run simulated events where sensors are noisy or missing. Then we test whether one additional targeted measurement can improve the prediction.
+Explain that **Adaptive Pathogen Surveillance (APS)** is an eight-zone
+simulation. It tests whether AI can infer a hidden contamination source from
+noisy or missing sensor readings, and whether one intelligently selected
+additional measurement helps. It is not a deployed pathogen detector.
 
-Show the **APS Demonstration** view and point to the facility network.
+### 0:25 to 1:05 | Show a simulated event (Emmanuel)
 
-### 0:45–1:40 | How the simulation works — Emmanuel
+Stay on **APS Demonstration** and click **Load Missing Readings**.
+Show the facility and explain the hidden source, graph connections, noise,
+and missing sensor readings. Do not reveal the true source yet.
 
-Suggested wording:
+### 1:05 to 1:45 | Explain the predictions (Justin and Jimmy)
 
-> One zone is assigned as the hidden source. We generate signals that decrease with graph distance, then apply noise and missing observations. The lines connect zones; they do not represent real airflow or transmission. A fixed random seed lets us reproduce the same experiment.
+Point out **Argmax**, the rule-based strongest-sensor baseline.
+If models are not loaded, select **Train and Compare Models**.
+Logistic Regression learns weighted relationships; Random Forest combines
+120 decision trees; graph-aware Bayesian inference uses the known graph
+and a range of plausible signal settings without seeing the event's true
+configuration. The models use synthetic training data and are evaluated
+against held-out examples, not training accuracy.
 
-Click **Normal Conditions**, then **Missing Readings** or **Combined Stress**. Do not reveal the source until explaining the prediction.
+### 1:45 to 2:15 | Take one additional reading (Matthew)
 
-### 1:40–2:35 | Localization models — Jimmy and Justin
+In **APS Demonstration**, choose a sampling model and click
+**Select and Measure Next Zone**. The selector considers unobserved zones
+and estimates which reading would reduce uncertainty. Reveal the true
+source afterward to explain exact correctness and graph-distance error.
+One successful sample is not proof of a general improvement.
 
-Suggested wording:
+### 2:15 to 3:00 | Experiment Lab and conclusion (Owen / group)
 
-> Our baseline is the **Maximum-Sensor-Reading (Argmax) algorithm**. Argmax selects the zone with the highest available sensor value. It is a deterministic rule, not a trained model. Logistic Regression and Random Forest are trained on Justin's synthetic dataset using readings and missingness indicators. We evaluate them on held-out simulated events rather than reporting training accuracy.
+Switch to **Experiment Lab**, leave the trial count at 100, and click
+**Run Argmax Trials**. Show the accuracy score, confusion matrix, and
+accuracy grouped by unavailable sensor count. These plots come from the
+same new seeded simulations.
 
-Open **Model Comparison** and reference the actual calculated test metrics. If the interface is slow, use precomputed `heldout_model_summary.csv`.
+If the instructor asks whether the chosen sampling location is better
+than random, open **Saved evaluation: model and sampling comparison** in
+Experiment Lab. Both sampling policies receive one additional measurement;
+the static control receives none. The final results do not establish that
+information gain consistently beats random sampling.
 
-### 2:35–3:40 | One additional intelligent measurement — Matthew / Jimmy
+Finish by identifying the main limit: APS is a reproducible spatial
+simulation, not an airflow model or a physical sensor deployment.
 
-Suggested wording:
-
-> The model looks at the evidence it already has and estimates which unobserved zone would reduce uncertainty the most. It requests only one additional reading, then updates the prediction. We compare that with randomly selecting a zone, giving both policies the same sampling budget.
-
-In the **Live Facility** tab, click **AI Selects Next Zone**. Show the selected node and compare before/after. Reveal the hidden source after discussing the model's prediction. **Do not claim the single demo sample proves an accuracy improvement.**
-
-### 3:40–4:40 | Evaluation and what it means — Owen / Matthew
-
-Suggested wording:
-
-> We repeated the experiment across normal, noisy, missing-reading, and combined-stress conditions. Here are the exact-source accuracy and graph-distance results for no additional sample, one random sample, and one information-gain-selected sample. A positive difference means the targeted policy helped in that setting; a negative difference means random sampling worked better.
-
-Use the **APS Demonstration** summary (from saved experiment results), or the **Adaptive Sampling** tab. Never promise a positive result for both classifiers. Read actual values from the saved experiment.
-
-### 4:40–5:00 | Conclusion and limitations
-
-Suggested wording:
-
-> We demonstrated a functioning simulation, source localization, and an experimentally testable adaptive sampling policy. The findings apply to this synthetic graph-distance model, not to physical pathogen detection. The next research step would be stronger validation and more realistic transport modeling.
-
-Do not use the phrase "real-time pathogen surveillance" for this implementation.
-
+## Additional explanations for questions
 
 ### Updated localization explanation
 

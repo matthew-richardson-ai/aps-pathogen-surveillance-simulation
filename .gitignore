@@ -8,6 +8,8 @@ __pycache__/
 
 # Virtual environments
 .venv/
+.venv-backup-*/
+.venv.backup-*/
 venv/
 env/
 ENV/

@@ -4,13 +4,29 @@ The dashboard uses the real eight-zone APS NetworkX facility, synthetic source
 signals, noise/missingness and one-step sampling engine. **It is an idealized
 spatial snapshot, not a live biosensor system, airflow model, or clinical tool.**
 
+## Short presentation route
+
+The dashboard opens with the full name **Adaptive Pathogen Surveillance (APS)**.
+The six navigation tabs now place **APS Demonstration** and **Experiment Lab**
+first. Start by loading the **Missing Readings** preset and showing the
+facility's source predictions. If time permits, select one additional sensor
+measurement and reveal the source. Switch to **Experiment Lab**, leave the
+trial count at 100, and click **Run Argmax Trials**. The two charts show
+predictions versus actual source zones and accuracy by missing-reading count.
+
+Explanatory notes, previous-scenario comparisons, and saved multi-model
+experiments are collapsed to reduce scrolling. The sidebar keeps routine
+scenario settings visible and places detailed sensor parameters in the
+**Advanced sensor and signal settings** expander.
+
+The full model, sampling, and technical sections are available for questions.
+
 ## Start and verify on Windows
 
 From the repository root, with the local virtual environment activated:
 
 ```powershell
 python -m pip install -r requirements.txt
-python -m pip install -r OB/requirements.txt
 python -m pytest -q
 python Scripts/prepare_demo_results.py
 python -m streamlit run OB/live_dashboard.py

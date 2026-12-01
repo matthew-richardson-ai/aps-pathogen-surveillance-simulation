@@ -22,3 +22,16 @@ def test_dashboard_initial_render_has_no_streamlit_exceptions():
     if app.exception:
         pytest.fail(f"Streamlit rendering raised: {[item.message for item in app.exception]}")
     assert any("Adaptive Pathogen Surveillance" in title.value for title in app.title)
+
+
+def test_experiment_lab_runs_trials_without_errors():
+    """A single click should populate the new presentation-first lab charts."""
+    app = AppTest.from_file(str(ROOT / "OB" / "live_dashboard.py"), default_timeout=60)
+    app.run()
+    matches = [button for button in app.button if button.label == "Run Argmax Trials"]
+    assert len(matches) == 1
+    matches[0].click().run()
+    if app.exception:
+        pytest.fail(f"Experiment Lab raised: {[item.message for item in app.exception]}")
+    assert "batch_results" in app.session_state
+    assert len(app.session_state["batch_results"]) == 100
