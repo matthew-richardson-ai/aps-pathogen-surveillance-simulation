@@ -578,6 +578,7 @@ with demo_tab:
                 "File: " + selected_dataset + ". "
                 "Legacy CSVs may lack the required train/test split columns."
             )
+        profile = None
         try:
             if selected_dataset == UPLOAD_DATASET_OPTION:
                 if uploaded_data is None:
@@ -641,6 +642,10 @@ with demo_tab:
             "Group overlap is rejected. Generic datasets require conversion to this eight-zone schema."
         )
 
+    # Use the validated data domain, including session-only uploads, rather
+    # than guessing domain from a filename.
+    if profile is not None:
+        real_dataset_selected = profile["measurement_domain"] != "synthetic_aps"
     if not dataset_ready:
         st.caption(
             "Choose a compatible dataset in the panel above before preparing models."
