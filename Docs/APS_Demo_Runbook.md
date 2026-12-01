@@ -51,7 +51,7 @@ and missing sensor readings. Do not reveal the true source yet.
 ### 1:05 to 1:45 | Explain the predictions (Justin and Jimmy)
 
 Point out **Argmax**, the rule-based strongest-sensor baseline.
-If models are not loaded, select **Train and Compare Models**.
+Use **Prepare ML Models**, located just under the scenario presets. Prefer clicking it before the presentation. It fits the supervised classifiers on the committed synthetic training partition and caches them for the running application. Choosing a demo scenario does not affect model training.
 Logistic Regression learns weighted relationships; Random Forest combines
 120 decision trees; graph-aware Bayesian inference uses the known graph
 and a range of plausible signal settings without seeing the event's true
@@ -68,8 +68,8 @@ One successful sample is not proof of a general improvement.
 
 ### 2:15 to 3:00 | Experiment Lab and conclusion (Owen / group)
 
-Switch to **Experiment Lab**, leave the trial count at 100, and click
-**Run Argmax Trials**. Show the accuracy score, confusion matrix, and
+Switch to **Experiment Lab**, leave the simulated event count at 100, and click
+**Run Argmax Trials**. These 100 events evaluate the training-free Argmax baseline; they are not new training data. Show the accuracy score, confusion matrix, and
 accuracy grouped by unavailable sensor count. These plots come from the
 same new seeded simulations.
 
