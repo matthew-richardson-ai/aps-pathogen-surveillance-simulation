@@ -123,7 +123,13 @@ def sampling_prior(method, snapshot):
         return source_posterior(
             snapshot.readings, requested_zone=snapshot.requested_zone,
         )
-    return source_prior(load_ml_artifacts().models[method], snapshot.readings)
+    artifacts = load_ml_artifacts()
+    if artifacts.data_domain != "synthetic_aps":
+        raise ValueError(
+            "Real METEC models cannot drive sampling in the synthetic APS facility. "
+            "Select APS Synthetic Benchmark to run the five-step live demo."
+        )
+    return source_prior(artifacts.models[method], snapshot.readings)
 
 
 def all_current_predictions(artifacts, snapshot):
@@ -133,6 +139,11 @@ def all_current_predictions(artifacts, snapshot):
     Original ML variants are controls; robust variants are actively used.
     All-missing views abstain rather than guessing a location.
     """
+    if artifacts.data_domain != "synthetic_aps":
+        raise ValueError(
+            "Predictions on the synthetic APS facility are disabled for models "
+            "trained on real METEC sensors. Use Model Comparison for real held-out results."
+        )
     observations = snapshot.readings
     frame = predict_models(artifacts, observations)
     missing_all = all(value is None for value in observations.values())
@@ -515,6 +526,7 @@ with demo_tab:
         st.session_state["aps_dataset_choice"] = default_choice
 
     selected_dataset = st.session_state["aps_dataset_choice"]
+    real_dataset_selected = Path(selected_dataset).name == "metec_2022_methane_real_aps.csv"
     selected_name = (
         (
             st.session_state.get("aps_uploaded_dataset_name", "").strip()
@@ -582,6 +594,19 @@ with demo_tab:
                 )
             if profile is not None:
                 dataset_ready = True
+                if profile["measurement_domain"] == "metec_real":
+                    st.info(
+                        "REAL FIELD DATA (METEC, 2022): Recorded methane measurements at "
+                        "eight sensor positions from controlled releases. The 286 rows are "
+                        "time windows grouped into 17 release events, NOT 286 independent leaks. "
+                        "The five physical release groups are mapped to the nearest sensor "
+                        "location as proxy zone labels. Synthetic APS graph inference and "
+                        "sampling are not comparable to this field layout."
+                    )
+                    st.caption(
+                        f"Independent controlled release events: {profile['independent_events']}. "
+                        "Training, validation and test partitions are separated by release ID."
+                    )
                 dataset_counts = st.columns(4)
                 dataset_counts[0].metric("Events", f"{profile['rows']:,}")
                 dataset_counts[1].metric("Training", f"{profile['train']:,}")
@@ -638,10 +663,16 @@ with demo_tab:
             st.success("ML models ready")
     with prepare_right:
         st.caption(
-            "Fits original and robust Logistic Regression / Random Forest models from "
-            "the committed synthetic training data and evaluates them on held-out events. "
-            "Fitted models are cached; changing the scenario does not retrain them."
+            "Fits original and robust Logistic Regression / Random Forest classifiers "
+            "on the selected dataset's training partition, then tests them on its "
+            "held-out partition. Models are cached; scenario controls do not retrain them."
         )
+        if real_dataset_selected:
+            st.caption(
+                "Real measurements use sensor-position proxy source labels. "
+                "Switch to Model Comparison for real-data evaluation; the "
+                "five-step APS facility demo uses synthetic data only."
+            )
 
     with st.expander("How training and evaluation differ", expanded=False):
         train_explanation, eval_explanation = st.columns(2, gap="medium")
@@ -748,7 +779,13 @@ with demo_tab:
             "inference and information-gain sampling. All methods predict without seeing "
             "the hidden source. Probabilities are not calibrated."
         )
-    if st.session_state.get("ml_enabled", False):
+    if real_dataset_selected:
+        st.info(
+            "Real METEC models are evaluated on held-out recorded methane releases "
+            "in Model Comparison. The synthetic room predictions below are not "
+            "evaluated using this physically different sensor network."
+        )
+    elif st.session_state.get("ml_enabled", False):
         try:
             artifacts = load_ml_artifacts()
             predictions = all_current_predictions(artifacts, snap)
@@ -846,7 +883,7 @@ with demo_tab:
                 {"Model": GRAPH_MODEL_NAME, "Before": initial_graph,
                  "After": updated_graph},
             ]
-            if st.session_state.get("ml_enabled", False):
+            if st.session_state.get("ml_enabled", False) and not real_dataset_selected:
                 trained_models = load_ml_artifacts()
                 initial = all_current_predictions(trained_models, previous)
                 updated = all_current_predictions(trained_models, snap)
@@ -922,7 +959,7 @@ with demo_tab:
                     str(sum(r is not None for r in snap.readings.values())) + "/8"
                 )
             try:
-                if st.session_state.get("ml_enabled", False):
+                if st.session_state.get("ml_enabled", False) and not real_dataset_selected:
                     trained_models = load_ml_artifacts()
                     previous_rows = all_current_predictions(trained_models, prior_event)
                     current_rows = all_current_predictions(trained_models, snap)
@@ -977,7 +1014,7 @@ with live:
     metrics[2].metric("Graph Likelihood", zone_label(graph_guess))
     metrics[3].metric("Sensor noise", f"{params.noise_std:.2f}")
     metrics[4].metric("Missing probability", f"{params.missing_rate:.0%}")
-    if st.session_state.get("ml_enabled", False):
+    if st.session_state.get("ml_enabled", False) and not real_dataset_selected:
         try:
             live_ml_predictions = predict_models(load_ml_artifacts(), snap.readings)
             ml_cols = st.columns(2)
@@ -1137,12 +1174,28 @@ with models_tab:
     else:
         try:
             trained = load_ml_artifacts()
+            if trained.data_domain == "metec_real":
+                st.warning(
+                    "METEC FIELD PILOT: Real methane concentrations from 17 controlled "
+                    "release events. The five source groups are mapped to nearby sensor "
+                    "zones; this is a proxy-label classification task. Training/test "
+                    "splits are by release ID. The synthetic APS graph model and graph "
+                    "error are not applicable to this real sensor geometry."
+                )
             st.caption(
                 f"Dataset: {dataset_display_name(trained.source_path)} | "
-                f"Training: {trained.train_count:,} independent scenarios | "
+                f"Training: {trained.train_count:,} "
+                f"{'measurement windows' if trained.data_domain == 'metec_real' else 'independent scenarios'} | "
                 f"Augmented training views: {trained.augmented_train_count:,} | "
-                f"Held-out test: {trained.test_count:,} untouched scenarios"
+                f"Held-out test: {trained.test_count:,} "
+                f"{'windows from held-out releases' if trained.data_domain == 'metec_real' else 'untouched scenarios'}"
             )
+            if trained.data_domain == "metec_real":
+                st.caption(
+                    f"Independent controlled-release experiments: {trained.independent_event_count}. "
+                    "Predictions estimate a source group represented by its closest sensor, "
+                    "not an exact leak coordinate."
+                )
             scores = trained.scores.copy()
             shown_scores = scores.copy()
             shown_scores["model"] = shown_scores["model"].map(method_label)
@@ -1175,43 +1228,50 @@ with models_tab:
                 height=440, margin=dict(t=70, l=285, r=45, b=65), showlegend=False,
             )
             st.plotly_chart(fig, use_container_width=True, key="aps_heldout_accuracy")
-            st.subheader("Predictions on the Current Scenario")
-            current_predictions = all_current_predictions(trained, snap)
-            initial_predictions = all_current_predictions(trained, simulate(params))
-            display_predictions = current_predictions.copy()
-            reveal_scoring = bool(
-                st.session_state.get("demo_reveal", False)
-                or st.session_state.get("reveal_truth", False)
-            )
-            if reveal_scoring:
-                display_predictions = score_current_predictions(
-                    display_predictions, snap.true_source
+            if trained.data_domain == "metec_real":
+                st.info(
+                    "The current live APS scenario represents a DIFFERENT facility. "
+                    "Cross-domain inference with these real-data models is not shown. "
+                    "The held-out performance above uses recorded METEC measurements."
                 )
-            display_predictions["max_class_probability"] = display_predictions[
-                "max_class_probability"
-            ].map(lambda p: "N/A" if pd.isna(p) else f"{p:.1%}")
-            display_predictions = display_predictions.rename(columns={
-                "model": "Model",
-                "predicted_source": "Predicted Source",
-                "max_class_probability": "Top Model Probability",
-            })
-            display_predictions["Model"] = display_predictions["Model"].map(method_label)
-            display_predictions["Predicted Source"] = display_predictions["Predicted Source"].map(zone_label)
-            st.dataframe(display_predictions, hide_index=True, use_container_width=True)
-            if not reveal_scoring:
-                st.caption("Reveal the true source in APS Demonstration or Live Facility to show correctness and graph-distance error.")
-            if snap.requested_zone is not None:
-                before_after = initial_predictions[["model", "predicted_source"]].merge(
-                    current_predictions[["model", "predicted_source"]],
-                    on="model", suffixes=("_before", "_after")
+            else:
+                st.subheader("Predictions on the Current Scenario")
+                current_predictions = all_current_predictions(trained, snap)
+                initial_predictions = all_current_predictions(trained, simulate(params))
+                display_predictions = current_predictions.copy()
+                reveal_scoring = bool(
+                    st.session_state.get("demo_reveal", False)
+                    or st.session_state.get("reveal_truth", False)
                 )
-                before_after.columns = ["Model", "Before", "After"]
                 if reveal_scoring:
-                    before_after = score_before_after(before_after, snap.true_source)
-                before_after["Model"] = before_after["Model"].map(method_label)
-                before_after = display_zone_columns(before_after, ["Before", "After"])
-                st.caption(f"Prediction comparison after sampling {zone_label(snap.requested_zone)}")
-                st.dataframe(before_after, hide_index=True, use_container_width=True)
+                    display_predictions = score_current_predictions(
+                        display_predictions, snap.true_source
+                    )
+                display_predictions["max_class_probability"] = display_predictions[
+                    "max_class_probability"
+                ].map(lambda p: "N/A" if pd.isna(p) else f"{p:.1%}")
+                display_predictions = display_predictions.rename(columns={
+                    "model": "Model",
+                    "predicted_source": "Predicted Source",
+                    "max_class_probability": "Top Model Probability",
+                })
+                display_predictions["Model"] = display_predictions["Model"].map(method_label)
+                display_predictions["Predicted Source"] = display_predictions["Predicted Source"].map(zone_label)
+                st.dataframe(display_predictions, hide_index=True, use_container_width=True)
+                if not reveal_scoring:
+                    st.caption("Reveal the true source in APS Demonstration or Live Facility to show correctness and graph-distance error.")
+                if snap.requested_zone is not None:
+                    before_after = initial_predictions[["model", "predicted_source"]].merge(
+                        current_predictions[["model", "predicted_source"]],
+                        on="model", suffixes=("_before", "_after")
+                    )
+                    before_after.columns = ["Model", "Before", "After"]
+                    if reveal_scoring:
+                        before_after = score_before_after(before_after, snap.true_source)
+                    before_after["Model"] = before_after["Model"].map(method_label)
+                    before_after = display_zone_columns(before_after, ["Before", "After"])
+                    st.caption(f"Prediction comparison after sampling {zone_label(snap.requested_zone)}")
+                    st.dataframe(before_after, hide_index=True, use_container_width=True)
             by_condition = trained.test_predictions.groupby(
                 ["scenario_type", "model"]
             )["correct"].mean().reset_index()
@@ -1225,7 +1285,8 @@ with models_tab:
                     marker=dict(size=8),
                 ))
             condition_fig.update_layout(
-                title="Held-out accuracy by synthetic condition",
+                title="Held-out accuracy by measured release type" if trained.data_domain == "metec_real"
+                      else "Held-out accuracy by synthetic condition",
                 yaxis=dict(range=[0, 105], title="Accuracy (%)", gridcolor="#26384f"),
                 paper_bgcolor=PANEL, plot_bgcolor=PANEL, font=dict(color=MUTED),
                 height=470, margin=dict(t=65, l=55, r=45, b=130),
@@ -1238,12 +1299,16 @@ with models_tab:
                 file_name="aps_holdout_model_predictions.csv", mime="text/csv"
             )
             st.caption(
-                "Original and augmented classifiers share the same original training IDs "
-                "and are evaluated on unseen test IDs. More training views do not guarantee "
-                "better generalization. Graph inference uses a prespecified "
-                "physical model family and integrates over unknown parameters; "
-                "no per-scenario true settings are given to any predictor. "
-                "Probabilities are not guaranteed to be calibrated."
+                "Original and robust classifiers use the same training partition "
+                "and untouched held-out test partition. More training views do not "
+                "guarantee better generalization. METEC windows from one release "
+                "are dependent, so this is a small exploratory field-data pilot, "
+                "not a field-validated pathogen localization system."
+                if trained.data_domain == "metec_real" else
+                "Original and augmented classifiers share the same training IDs "
+                "and are tested on unseen events. Graph inference uses its "
+                "prespecified synthetic facility model and unknown signal parameters. "
+                "Model probabilities are not calibrated."
             )
         except (FileNotFoundError, ValueError) as exc:
             st.error(f"Unable to train or evaluate models: {exc}")
@@ -1269,7 +1334,14 @@ with adaptive_tab:
             default=["Logistic Regression", "Random Forest", GRAPH_MODEL_NAME],
             key="adaptive_evaluation_models",
         )
-    if st.button("Run matched sampling experiment", type="primary"):
+    if real_dataset_selected:
+        st.info(
+            "Adaptive-sampling comparisons use the synthetic APS facility and graph. "
+            "Select APS Synthetic Benchmark for this tab; real METEC evaluation is "
+            "available in Model Comparison."
+        )
+    if st.button("Run matched sampling experiment", type="primary",
+                 disabled=real_dataset_selected):
         if not selected_models:
             st.error("Select at least one model.")
         else:
