@@ -24,6 +24,21 @@ experiments are collapsed to reduce scrolling. The sidebar keeps routine
 scenario settings visible and places detailed sensor parameters in the
 **Advanced sensor and signal settings** expander.
 
+The demo includes a visible five-step workflow and a concise expandable
+**How training and evaluation differ** panel. The model-preparation button
+fits both original and robust Logistic Regression / Random Forest classifiers
+from the committed training split, then caches the fitted estimators.
+Changing the selected simulation scenario does not retrain those models.
+Argmax and Graph-Aware Bayesian Inference work without fitted ML models.
+The source-reveal button is positioned at the end of the five-step workflow.
+
+The Experiment Lab's 20 to 300 events are new seeded simulation trials, not
+training examples. It randomizes the source for each trial, regardless of the
+sidebar's fixed-source selection, while retaining the other scenario
+parameters. The Run Argmax Trials button evaluates only the training-free
+Argmax baseline and shows its accuracy, confusion matrix, graph error and
+missingness breakdown. See the saved evaluation for all-model comparisons.
+
 The full model, sampling, and technical sections are available for questions.
 
 ## Start and verify on Windows

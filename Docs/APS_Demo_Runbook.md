@@ -32,6 +32,11 @@ For a presentation on another computer, bring the exact code branch, Python envi
 ## Short classroom demonstration (two tabs, about three minutes)
 
 The first two dashboard tabs are deliberately arranged for this sequence.
+The APS Demonstration tab visibly labels five steps: choose conditions, prepare
+supervised models once, compare predictions, request an additional reading,
+then reveal and evaluate. The short **How training and evaluation differ**
+expander provides a concise response if the audience asks why training and
+simulation trials are separate. The final reveal button appears in step five.
 There is no need to show every panel. Start Streamlit before presenting and,
 if possible, generate the saved experiment CSV files in advance.
 
@@ -62,8 +67,8 @@ against held-out examples, not training accuracy.
 
 In **APS Demonstration**, choose a sampling model and click
 **Select and Measure Next Zone**. The selector considers unobserved zones
-and estimates which reading would reduce uncertainty. Reveal the true
-source afterward to explain exact correctness and graph-distance error.
+and estimates which reading would reduce uncertainty. Use the step-five **Reveal True Source and Score Predictions** button
+afterward to explain exact correctness and graph-distance error.
 One successful sample is not proof of a general improvement.
 
 ### 2:15 to 3:00 | Experiment Lab and conclusion (Owen / group)

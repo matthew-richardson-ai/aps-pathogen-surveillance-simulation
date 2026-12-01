@@ -41,8 +41,27 @@ def test_model_preparation_precedes_facility_visualization():
     """Audience sees the one-time supervised training control before the demo."""
     source = (ROOT / "OB" / "live_dashboard.py").read_text(encoding="utf-8")
     assert source.count('"Prepare ML Models"') == 1
-    assert source.index('"Prepare ML Models"') < source.index("#### Facility and Sensor Readings")
+    assert source.index('"Prepare ML Models"') < source.index("#### 3. Facility and Source Predictions")
     assert "Train and Compare Models" not in source
     assert "Simulated events (not training examples)" in source
     assert "- **Argmax baseline:**" in source
     assert "- **Graph-Aware Bayesian Inference:**" in source
+
+
+def test_demonstration_explains_training_and_repeated_simulations():
+    """The audience should see the sequence and be able to inspect the details."""
+    source = (ROOT / "OB" / "live_dashboard.py").read_text(encoding="utf-8")
+    for instruction in (
+        "Demonstration workflow",
+        "1. Choose conditions  →  2. Prepare models once",
+        "How training and evaluation differ",
+        "No pretrained model files are committed",
+        "Streamlit caches the fitted models",
+        "20 to 300 new seeded events",
+        "tests the training-free Argmax baseline only",
+        "What happens in each trial, and what is measured?",
+    ):
+        assert instruction in source
+    assert source.index("#### 5. Reveal the Source and Evaluate") < source.index(
+        'key="reveal_near_predictions"'
+    )
