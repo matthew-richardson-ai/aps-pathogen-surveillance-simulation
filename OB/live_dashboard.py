@@ -585,6 +585,11 @@ with demo_tab:
             )
         except (FileNotFoundError, ValueError) as error:
             st.error(f"Model comparison unavailable: {error}")
+    else:
+        st.caption(
+            "Select Prepare ML Models above to see the trained classifier predictions. "
+            "Argmax and Graph-Aware Bayesian Inference are available without ML training."
+        )
 
     st.markdown("#### Choose One Additional Measurement")
     st.caption(
