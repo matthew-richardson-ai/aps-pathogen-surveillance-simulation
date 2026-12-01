@@ -6,6 +6,7 @@ From repository root:
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
 import sys
 
 import pandas as pd
@@ -21,7 +22,12 @@ from OB.prediction_scoring import score_current_predictions, score_before_after
 from OB.dashboard_diagnostics import prediction_counts, accuracy_by_missingness
 from OB.scenario_comparison import comparison_table, scenario_takeaways, sampling_takeaways
 from live_engine import Scenario, simulate, sample_one_more, predict_baseline, baseline_error, batch_baseline
-from Localization.ml_pipeline import train_models, predict_models, reading_features
+from Localization.ml_pipeline import (
+    train_models, predict_models, reading_features, default_dataset_path,
+)
+from Localization.dataset_catalog import (
+    bundled_dataset_paths, read_dataset, dataset_profile, MAX_UPLOAD_BYTES,
+)
 from Localization.graph_likelihood import GRAPH_MODEL_NAME, graph_prediction, source_posterior
 from Adaptive.sampler import source_prior, choose_next_zone_blind
 from OB.adaptive_experiments import compare_sampling_policies, summarize_comparison
@@ -29,9 +35,54 @@ from facility_3d import facility_3d_plot
 
 st.set_page_config(page_title="Adaptive Pathogen Surveillance (APS)", page_icon="🧬", layout="wide")
 
-@st.cache_resource(show_spinner="Training APS models on Justin's synthetic dataset...")
+UPLOAD_DATASET_OPTION = "Upload a CSV (current session only)"
+
+
+@st.cache_resource(show_spinner="Fitting supervised APS models to the selected synthetic dataset...")
+def _cached_repository_models(relative_path: str, size_bytes: int, modified_ns: int):
+    """Fit one repository dataset once per file version, then reuse its estimators."""
+    return train_models(dataset_path=ROOT / relative_path)
+
+
+@st.cache_data(show_spinner=False)
+def _repository_dataset_profile(relative_path: str, size_bytes: int, modified_ns: int):
+    return dataset_profile(read_dataset(dataset_path=ROOT / relative_path))
+
+
+def reset_dataset_preparation():
+    """Different CSVs require freshly fitted models, not stale predictions."""
+    st.session_state["ml_enabled"] = False
+    st.session_state.pop("adaptive_results", None)
+    st.session_state.pop("uploaded_model_token", None)
+    st.session_state.pop("uploaded_model_artifacts", None)
+
+
 def load_ml_artifacts():
-    return train_models()
+    """Load the selected dataset's fitted classifiers without mixing datasets."""
+    selected = st.session_state.get("aps_dataset_choice")
+    if selected is None:
+        selected = str(default_dataset_path().relative_to(ROOT))
+    if selected == UPLOAD_DATASET_OPTION:
+        uploaded = st.session_state.get("aps_dataset_upload")
+        if uploaded is None:
+            raise ValueError("Upload a compatible APS training CSV first.")
+        data = uploaded.getvalue()
+        display_name = (
+            st.session_state.get("aps_uploaded_dataset_name", "").strip()
+            or uploaded.name
+        )
+        token = (hashlib.sha256(data).hexdigest(), display_name)
+        if st.session_state.get("uploaded_model_token") != token:
+            artifacts = train_models(dataset_bytes=data, dataset_name=display_name)
+            st.session_state["uploaded_model_artifacts"] = artifacts
+            st.session_state["uploaded_model_token"] = token
+        return st.session_state["uploaded_model_artifacts"]
+
+    dataset_path = ROOT / selected
+    if not dataset_path.is_file():
+        raise FileNotFoundError("Selected dataset does not exist: " + selected)
+    stat = dataset_path.stat()
+    return _cached_repository_models(selected, stat.st_size, stat.st_mtime_ns)
 BG, PANEL, MUTED, CYAN, GREEN, PURPLE = "#0B1220", "#142238", "#DEE8F6", "#40DCD0", "#65E6BA", "#BBA7FF"
 
 def zone_label(zone):
@@ -452,12 +503,116 @@ with demo_tab:
                f"Initial sensor budget: {params.initial_sensors} zones")
 
     st.markdown("**2. Prepare supervised ML models (once)**")
+
+    catalog_paths = bundled_dataset_paths(ROOT)
+    catalog_options = [str(path.relative_to(ROOT)) for path in catalog_paths]
+    if not catalog_options:
+        st.warning("No bundled synthetic training datasets were found.")
+    dataset_options = catalog_options + [UPLOAD_DATASET_OPTION]
+    default_choice = str(default_dataset_path().relative_to(ROOT)) if catalog_options else UPLOAD_DATASET_OPTION
+    if st.session_state.get("aps_dataset_choice") not in dataset_options:
+        st.session_state["aps_dataset_choice"] = default_choice
+
+    selected_dataset = st.session_state["aps_dataset_choice"]
+    selected_name = (
+        "Upload a CSV" if selected_dataset == UPLOAD_DATASET_OPTION
+        else Path(selected_dataset).name
+    )
+    st.caption(f"**Selected dataset:** `{selected_name}`")
+
+    dataset_ready = False
+    with st.expander("Choose, inspect, or add a training dataset", expanded=False):
+        st.selectbox(
+            "Training and held-out evaluation dataset", dataset_options,
+            key="aps_dataset_choice",
+            format_func=lambda option: (
+                "Upload your own APS CSV (session only)"
+                if option == UPLOAD_DATASET_OPTION
+                else Path(option).name + (" (default)" if option == default_choice else " (historical)")
+            ),
+            on_change=reset_dataset_preparation,
+        )
+        selected_dataset = st.session_state["aps_dataset_choice"]
+        uploaded_data = None
+        if selected_dataset == UPLOAD_DATASET_OPTION:
+            uploaded_file = st.file_uploader(
+                "Add an APS-compatible CSV", type=["csv"],
+                key="aps_dataset_upload", on_change=reset_dataset_preparation,
+                help="Upload data with run_id, split, true_source_node, and all 16 sensor features.",
+            )
+            st.text_input(
+                "Dataset display name (optional)",
+                key="aps_uploaded_dataset_name",
+                placeholder="For example: Extended noise scenarios",
+                on_change=reset_dataset_preparation,
+                max_chars=80,
+            )
+            if uploaded_file is not None:
+                uploaded_data = uploaded_file.getvalue()
+                st.caption(
+                    "This CSV is used only in the running session. It is not saved to "
+                    "GitHub or added to the repository. Models are fitted independently "
+                    "from the selected CSV."
+                )
+            else:
+                st.info("Select a CSV to preview its splits and enable model preparation.")
+        else:
+            st.caption(
+                "Repository dataset: " + selected_dataset + ". "
+                "Earlier CSVs may be missing the train/test partition columns "
+                "required by the current ML pipeline."
+            )
+        try:
+            if selected_dataset == UPLOAD_DATASET_OPTION:
+                if uploaded_data is None:
+                    profile = None
+                elif len(uploaded_data) > MAX_UPLOAD_BYTES:
+                    raise ValueError("CSV exceeds the 20 MiB upload limit.")
+                else:
+                    profile = dataset_profile(read_dataset(dataset_bytes=uploaded_data))
+            else:
+                selected_path = ROOT / selected_dataset
+                stat = selected_path.stat()
+                profile = _repository_dataset_profile(
+                    selected_dataset, stat.st_size, stat.st_mtime_ns,
+                )
+            if profile is not None:
+                dataset_ready = True
+                dataset_counts = st.columns(4)
+                dataset_counts[0].metric("Events", f"{profile['rows']:,}")
+                dataset_counts[1].metric("Training", f"{profile['train']:,}")
+                dataset_counts[2].metric("Validation", f"{profile['validation']:,}")
+                dataset_counts[3].metric("Held-out tests", f"{profile['test']:,}")
+                st.caption(
+                    f"Eight-zone classes represented: {profile['source_zones']}. "
+                    "Classifiers use eight readings and eight missingness flags (16 inputs)."
+                )
+                if profile["scenario_types"]:
+                    st.caption("Scenario categories: " + ", ".join(profile["scenario_types"]))
+        except (ValueError, FileNotFoundError, UnicodeError, pd.errors.ParserError,
+                pd.errors.EmptyDataError) as error:
+            st.warning(
+                "This dataset cannot be used by the current model pipeline: "
+                + str(error)
+            )
+        st.caption(
+            "Required: run_id, split (train/validation/test), true_source_node, "
+            "and zone_1 through zone_8 reading/missing columns. "
+            "Train and test groups must not overlap. New CSVs need this same "
+            "eight-zone schema; arbitrary public datasets are not directly compatible."
+        )
+
+    if not dataset_ready:
+        st.caption(
+            "Choose a compatible dataset in the panel above before preparing models."
+        )
     prepare_left, prepare_right = st.columns([1.1, 2], gap="medium")
     with prepare_left:
         if not st.session_state.get("ml_enabled", False):
             if st.button(
                 "Prepare ML Models", key="demo_train_models",
                 type="primary", use_container_width=True,
+                disabled=not dataset_ready,
             ):
                 try:
                     load_ml_artifacts()
@@ -946,8 +1101,8 @@ with models_tab:
     st.subheader("Machine-Learning Source Localization")
     st.write(
         "Compare original Logistic Regression and Random Forest against versions trained "
-        "with additional sparse/noisy views of Justin's **training partition only**. "
-        "Their accuracy is measured on the identical untouched held-out test partition."
+        "with additional sparse/noisy views of the **selected dataset's training partition only**. "
+        "Accuracy is measured on the same untouched held-out test partition."
     )
     st.caption(
         "Graph-Aware Bayesian Inference uses the public eight-zone graph and "
@@ -955,7 +1110,10 @@ with models_tab:
         "over those unknown values rather than reading actual simulation settings. "
         "It is a model-based estimator, not a trained classifier."
     )
-    if st.button("Train models and evaluate held-out test data", type="primary"):
+    if st.button(
+        "Prepare selected models and evaluate held-out test data",
+        type="primary", disabled=not dataset_ready,
+    ):
         st.session_state.ml_enabled = True
     if not st.session_state.get("ml_enabled", False):
         st.info("Compare Logistic Regression and Random Forest against the rule-based Maximum-Sensor-Reading (Argmax) Baseline.")
