@@ -85,6 +85,8 @@ def validate_dataset_frame(frame: pd.DataFrame) -> None:
         reading_col, missing_col = f"{zone}_reading", f"{zone}_missing"
         readings = pd.to_numeric(frame[reading_col], errors="coerce")
         flags = pd.to_numeric(frame[missing_col], errors="coerce")
+        if (frame[reading_col].notna() & readings.isna()).any():
+            raise ValueError(f"{reading_col} has nonnumeric values")
         if not (flags.isin((0, 1))).all():
             raise ValueError(f"{missing_col} must contain only 0 or 1")
         if not (readings.dropna().between(0, 1)).all():
