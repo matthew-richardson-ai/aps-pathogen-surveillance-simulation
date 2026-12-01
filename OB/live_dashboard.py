@@ -423,6 +423,7 @@ demo_tab, batch_tab, models_tab, adaptive_tab, live, about = st.tabs(
 )
 
 with demo_tab:
+    st.markdown("**Choose a simulation scenario**")
 
     scene_cols = st.columns(3)
     for column, name in zip(scene_cols, DEMO_SCENES):
@@ -443,6 +444,28 @@ with demo_tab:
     )
     st.caption(f"Scenario: {scene_name} | Seed: {params.seed} | "
                f"Initial sensor budget: {params.initial_sensors} zones")
+
+    prepare_left, prepare_right = st.columns([1.1, 2], gap="medium")
+    with prepare_left:
+        if not st.session_state.get("ml_enabled", False):
+            if st.button(
+                "Prepare ML Models", key="demo_train_models",
+                type="primary", use_container_width=True,
+            ):
+                try:
+                    load_ml_artifacts()
+                    st.session_state.ml_enabled = True
+                    st.rerun()
+                except (FileNotFoundError, ValueError) as error:
+                    st.error(f"Model preparation unavailable: {error}")
+        else:
+            st.success("ML models ready")
+    with prepare_right:
+        st.caption(
+            "Prepare once before comparing predictions. Logistic Regression and "
+            "Random Forest are fitted using the saved training dataset and "
+            "cached for reuse. Changing the scenario does not retrain them."
+        )
 
     st.markdown("#### Facility and Sensor Readings")
     view_left, view_right = st.columns([1.8, 1], gap="large")
@@ -519,26 +542,17 @@ with demo_tab:
         help="This updates the facility, scoring tables, and previous/current comparison.",
     )
     with st.expander("What each prediction method does", expanded=False):
-        st.write(
-            "**Argmax:** strongest available sensor, no training. "
-            "**Logistic Regression:** learned weighted relationships between readings and zones. "
-            "**Random Forest:** 120 decision trees that combine nonlinear predictions. "
-            "**Graph-Aware Bayesian Inference:** ranks candidate zones using the facility graph "
-            "and plausible signal settings."
+        st.markdown(
+            "- **Argmax baseline:** Selects the zone with the highest observed sensor reading. No training.\n"
+            "- **Logistic Regression:** Learns weighted relationships between sensor readings and source zones.\n"
+            "- **Random Forest:** Combines 120 decision trees to model more complex patterns.\n"
+            "- **Graph-Aware Bayesian Inference:** Ranks candidate zones using the facility graph and plausible signal settings. No fitted classifier.\n"
         )
         st.caption(
-            "The original and robust classifiers differ in training data, not model architecture. "
-            "The true source is not given to the predictors. Model probabilities are not calibrated."
+            "Original and robust ML versions use the same architectures but different training views. "
+            "All methods predict without the hidden source. Model probabilities are not calibrated."
         )
-    if not st.session_state.get("ml_enabled", False):
-        if st.button("Train and Compare Models", key="demo_train_models", type="primary"):
-            try:
-                load_ml_artifacts()
-                st.session_state.ml_enabled = True
-                st.rerun()
-            except (FileNotFoundError, ValueError) as error:
-                st.error(f"Model training unavailable: {error}")
-    else:
+    if st.session_state.get("ml_enabled", False):
         try:
             artifacts = load_ml_artifacts()
             predictions = all_current_predictions(artifacts, snap)
@@ -1152,13 +1166,16 @@ with adaptive_tab:
 with batch_tab:
     st.subheader("Experiment Lab")
     st.caption(
-        "Run a batch of simulated contamination events, then inspect where the "
-        "Argmax baseline predicted correctly, which zones it confused, and "
-        "whether missing readings changed accuracy."
+        "Run new, seeded simulation events using the current sidebar conditions. "
+        "Each trial generates sensor readings and checks the Argmax baseline against "
+        "the known source. This is evaluation, not ML model training."
     )
     controls_left, controls_right = st.columns([1, 2], gap="large")
     with controls_left:
-        n = st.slider("Simulated trials", 20, 300, 100, 20, key="batch_trial_count")
+        n = st.slider(
+            "Simulated events (not training examples)",
+            20, 300, 100, 20, key="batch_trial_count",
+        )
     with controls_right:
         st.write("")
         st.button(
