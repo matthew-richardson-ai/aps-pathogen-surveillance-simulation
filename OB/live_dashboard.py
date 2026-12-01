@@ -595,11 +595,21 @@ with demo_tab:
                 "This dataset cannot be used by the current model pipeline: "
                 + str(error)
             )
+        st.markdown("**What the dataset does**")
+        st.markdown(
+            "- **One row = one simulated event:** Sensor measurements from eight connected zones.\n"
+            "- **16 model inputs:** Eight observed readings and eight missing-reading flags.\n"
+            "- **True source label:** The correct zone teaches the supervised classifiers "
+            "during training, but is hidden from predictions.\n"
+            "- **Data partitions:** Training fits the classifiers; validation is kept separate; "
+            "held-out testing measures accuracy on unseen events.\n"
+            "- **Robust training:** Creates additional noisy or incomplete views of training "
+            "events only. These are not new independent events."
+        )
         st.caption(
-            "Required: run_id, split (train/validation/test), true_source_node, "
-            "and zone_1 through zone_8 reading/missing columns. "
-            "Train and test groups must not overlap. New CSVs need this same "
-            "eight-zone schema; arbitrary public datasets are not directly compatible."
+            "Required CSV columns: run_id, split (train/validation/test), "
+            "true_source_node, and zone_1 through zone_8 reading/missing flags. "
+            "Group overlap is rejected. Generic datasets require conversion to this eight-zone schema."
         )
 
     if not dataset_ready:
@@ -728,8 +738,11 @@ with demo_tab:
             "- **Graph-Aware Bayesian Inference:** Ranks candidate zones using the facility graph and plausible signal settings. No fitted classifier.\n"
         )
         st.caption(
-            "Original and robust ML versions use the same architectures but different training views. "
-            "All methods predict without the hidden source. Model probabilities are not calibrated."
+            "Logistic Regression and Random Forest are standard scikit-learn classifiers "
+            "fitted separately on original or augmented synthetic events; they are not "
+            "newly invented model architectures. APS adds its own simulator, graph-aware "
+            "inference and information-gain sampling. All methods predict without seeing "
+            "the hidden source. Probabilities are not calibrated."
         )
     if st.session_state.get("ml_enabled", False):
         try:
