@@ -67,7 +67,7 @@ This one requirements file installs everything needed for the simulator, AI mode
 python -m pytest -q
 ```
 
-The team most recently verified 66 passing tests. The exact count may change if additional tests are added.
+Run the command above to see the current test count. GitHub Actions runs the same automated Python suite for the completed project branch.
 
 **4. Generate the saved experiment results.**
 
