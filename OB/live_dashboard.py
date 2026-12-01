@@ -565,13 +565,6 @@ with demo_tab:
             st.caption("O = observed zones; rᵢ = the reading at zone i.")
 
     st.markdown("**Compare predictions from the current simulated event**")
-    reveal_label = ("Hide True Source and Scoring" if st.session_state.demo_reveal
-                    else "Show True Source and Scoring")
-    st.button(
-        reveal_label, key="reveal_near_predictions",
-        on_click=toggle_demo_reveal, use_container_width=False,
-        help="This updates the facility, scoring tables, and previous/current comparison.",
-    )
     with st.expander("What each prediction method does", expanded=False):
         st.markdown(
             "- **Argmax baseline:** Selects the zone with the highest observed sensor reading. No training.\n"
@@ -714,9 +707,16 @@ with demo_tab:
             st.error(f"Prediction comparison unavailable: {error}")
 
     st.markdown("#### 5. Reveal the Source and Evaluate")
+    st.button(
+        "Hide True Source and Scoring" if st.session_state.demo_reveal
+        else "Reveal True Source and Score Predictions",
+        key="reveal_near_predictions", on_click=toggle_demo_reveal,
+        type="primary", help="Scores predictions against the hidden simulated source.",
+    )
     st.caption(
-        "Use Reveal True Source above to compare the predictions with known simulation "
-        "truth. Then open Experiment Lab for repeated-trial evaluation."
+        "Revealing the source shows which predictions were correct and their graph "
+        "distance from the answer. Then use Experiment Lab to test reliability "
+        "across many new simulated events."
     )
     with st.expander("Optional: compare two different scenarios", expanded=False):
         prior_event = st.session_state.get("previous_snapshot")
