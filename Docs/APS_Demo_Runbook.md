@@ -34,7 +34,13 @@ For a presentation on another computer, bring the exact code branch, Python envi
 The first two dashboard tabs are deliberately arranged for this sequence.
 The APS Demonstration tab visibly labels five steps: choose conditions, prepare
 supervised models once, compare predictions, request an additional reading,
-then reveal and evaluate. The short **How training and evaluation differ**
+then reveal and evaluate. Beneath the scenario controls, the dashboard shows
+the exact selected CSV dataset name. Use **Choose, inspect, or add a training
+dataset** to inspect the default bundled dataset
+(`Justin/Data/outbreak_dataset_20261101_230700_744788.csv`), review its
+training/validation/test split, or upload a compatible new CSV and give it a
+display name. The upload is session-only and uses no real sensor data. For a
+short classroom demo, leave the original default selected. The short **How training and evaluation differ**
 expander provides a concise response if the audience asks why training and
 simulation trials are separate. The final reveal button appears in step five.
 There is no need to show every panel. Start Streamlit before presenting and,
