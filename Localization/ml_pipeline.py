@@ -1,4 +1,4 @@
-"""Train APS source-localization models using Justin's split synthetic data.
+"""Train APS source-localization models using split synthetic sensor data.
 
 Only the eight sensor readings and missingness indicators are model inputs.
 Source labels, scenario metadata and optional extra samples are excluded.
@@ -19,18 +19,14 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from Localization.baselines import strongest_sensor
+from Localization.dataset_catalog import (
+    FEATURE_COLUMNS, ZONES, read_dataset, validate_dataset_frame,
+)
 from Localization.robust_training import augment_sparse_training
 from Localization.graph_likelihood import GRAPH_MODEL_NAME, graph_prediction
 from Simulation.facility import build_facility
 
-ZONES = tuple(f"zone_{i}" for i in range(1, 9))
-FEATURE_COLUMNS = tuple(
-    field for zone in ZONES
-    for field in (f"{zone}_reading", f"{zone}_missing")
-)
-
-
-@dataclass
+ @dataclass
 class ModelArtifacts:
     models: dict[str, Pipeline]
     source_path: str
@@ -43,7 +39,7 @@ class ModelArtifacts:
 
 
 def default_dataset_path() -> Path:
-    """Locate Justin's data in either the current or legacy branch layout."""
+    """Locate the newest bundled synthetic training CSV."""
     root = Path(__file__).resolve().parents[1]
     directories = (
         root / "Team" / "Justin" / "Data",
@@ -56,7 +52,7 @@ def default_dataset_path() -> Path:
     locations = ", ".join(str(path.relative_to(root)) for path in directories)
     raise FileNotFoundError(
         f"No APS training dataset found. Checked {locations}. "
-        "The repository's Justin dataset must be present before training."
+        "A compatible split synthetic dataset must be available before training."
     )
 
 
@@ -127,6 +123,8 @@ def train_models(
     dataset_path: str | Path | None = None,
     *,
     augmentation_copies: int = 3,
+    dataset_bytes: bytes | None = None,
+    dataset_name: str | None = None,
 ) -> ModelArtifacts:
     """Fit robust ML models using training rows only; preserve a true control.
 
@@ -140,27 +138,16 @@ def train_models(
     side by side in held-out evaluation. No model is selected based on test
     performance, and no performance improvement is presumed.
     """
-    path = Path(dataset_path) if dataset_path is not None else default_dataset_path()
-    frame = pd.read_csv(path)
-    required = set(FEATURE_COLUMNS) | {"true_source_node", "split", "run_id"}
-    missing = required - set(frame.columns)
-    if missing:
-        raise ValueError(f"Dataset missing columns: {sorted(missing)}")
-    if frame["run_id"].duplicated().any():
-        raise ValueError("Each run_id must identify a unique simulated scenario")
-    bad_sources = set(frame["true_source_node"].dropna()) - set(ZONES)
-    if bad_sources or frame["true_source_node"].isna().any():
-        raise ValueError("Dataset has missing or invalid source labels")
+    if dataset_bytes is None:
+        path = Path(dataset_path) if dataset_path is not None else default_dataset_path()
+        frame = read_dataset(dataset_path=path)
+        source_name = str(path)
+    else:
+        frame = read_dataset(dataset_bytes=dataset_bytes)
+        source_name = dataset_name or "Uploaded CSV (session only)"
+    validate_dataset_frame(frame)
     training = frame[frame["split"] == "train"].copy()
     testing = frame[frame["split"] == "test"].copy()
-    if training.empty or testing.empty:
-        raise ValueError("Dataset must have nonempty train and test partitions")
-    if "group_id" in frame:
-        if set(training["group_id"]) & set(testing["group_id"]):
-            raise ValueError("Group leakage between train and test partitions")
-        validation = frame[frame["split"] == "validation"]
-        if set(training["group_id"]) & set(validation["group_id"]):
-            raise ValueError("Group leakage between train and validation partitions")
 
     X_train, X_test = _features(training), _features(testing)
     y_train = training["true_source_node"].astype(str)
@@ -213,7 +200,7 @@ def train_models(
     ).reset_index()
     return ModelArtifacts(
         models=models,
-        source_path=str(path),
+        source_path=source_name,
         train_count=len(training),
         test_count=len(testing),
         scores=scores,
