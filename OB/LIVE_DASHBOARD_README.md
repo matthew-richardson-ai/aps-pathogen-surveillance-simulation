@@ -39,6 +39,27 @@ parameters. The Run Argmax Trials button evaluates only the training-free
 Argmax baseline and shows its accuracy, confusion matrix, graph error and
 missingness breakdown. See the saved evaluation for all-model comparisons.
 
+## Optional real field-data pilot
+
+**METEC Real Methane — Pilot** is a bundled APS-formatted CSV derived from
+the eight *actual* methane-monitoring sensors and known controlled-release
+experiments at the METEC field facility in Colorado. It contains 286
+non-overlapping 15-minute measurement windows from 17 independently
+controlled releases, grouped to prevent training/test leakage. Five
+release groups map to the nearest real sensor position as proxy source labels.
+
+Select the real CSV in the **Choose, inspect, or add a training dataset**
+dropdown and prepare the ML models. **Model Comparison** shows the
+held-out accuracy of original and robust Logistic Regression and Random
+Forest trained on real sensor measurements. APS's synthetic eight-room
+graph does **not** represent the METEC site, so no graph likelihood,
+graph-distance error or APS adaptive-sampling benchmark is claimed for
+the real domain. The live APS Demonstration remains synthetic.
+
+See `Docs/METEC_Real_Data_Pilot.md` for full experimental provenance,
+source-zone mapping, release-level splits, limitations and regeneration
+procedure. The committed derived CSV works without a network connection.
+
 ## Dataset selection and model provenance
 
 The default training CSV is `Justin/Data/outbreak_dataset_20261101_230700_744788.csv`, generated from APS's synthetic eight-zone simulator, not real-world pathogen data. Each independent event contains eight sensor readings, eight missingness flags, a hidden source label and metadata. Related failure groups are kept in one train/validation/test split.
