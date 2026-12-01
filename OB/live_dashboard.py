@@ -480,9 +480,9 @@ st.caption(
     "Compare source estimates, request one additional measurement, and test performance across repeated events."
 )
 
-demo_tab, batch_tab, models_tab, adaptive_tab, live, about = st.tabs(
+demo_tab, batch_tab, models_tab, adaptive_tab, live, about, real_tab = st.tabs(
     ["APS Demonstration", "Experiment Lab", "Model Comparison",
-     "Adaptive Sampling", "Live Facility", "Research Method"]
+     "Adaptive Sampling", "Live Facility", "Research Method", "Real-World Evaluation"]
 )
 
 with demo_tab:
@@ -1170,15 +1170,20 @@ with models_tab:
         "It is a model-based estimator, not a trained classifier."
     )
     if st.button(
-        "Prepare selected models and evaluate held-out test data",
-        type="primary", disabled=not dataset_ready,
+        "Train and Evaluate Models",
+        type="primary", disabled=not dataset_ready or st.session_state.get("ml_enabled", False),
+        key="comparison_train_models",
     ):
         st.session_state.ml_enabled = True
+    st.caption("The demonstration and comparison share the selected dataset and fitted models. "
+               "Repeated preparation is unnecessary; fitted models are cached. "
+               "Use Real-World Evaluation for independent METEC experiments.")
     if not st.session_state.get("ml_enabled", False):
         st.info("Compare Logistic Regression and Random Forest against the rule-based Maximum-Sensor-Reading (Argmax) Baseline.")
     else:
         try:
             trained = load_ml_artifacts()
+            st.success("Models ready — existing fitted results are reused on subsequent runs.")
             if trained.data_domain == "metec_real":
                 st.warning(
                     "METEC FIELD PILOT: Real methane concentrations from 17 controlled "
@@ -1317,6 +1322,7 @@ with models_tab:
             )
         except (FileNotFoundError, ValueError) as exc:
             st.error(f"Unable to train or evaluate models: {exc}")
+            st.session_state.ml_enabled = False
 
 with adaptive_tab:
     st.subheader("Does Intelligent Sensor Selection Actually Help?")
@@ -1750,3 +1756,9 @@ with about:
         "Higher expected information gain does not guarantee higher source-identification accuracy. "
         "We compare the results empirically, and the classifiers' probabilities have not been calibrated."
     )
+
+
+with real_tab:
+    from OB.real_evaluation_ui import render_real_evaluation
+
+    render_real_evaluation(ROOT)
