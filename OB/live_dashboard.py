@@ -27,7 +27,7 @@ from Adaptive.sampler import source_prior, choose_next_zone_blind
 from OB.adaptive_experiments import compare_sampling_policies, summarize_comparison
 from facility_3d import facility_3d_plot
 
-st.set_page_config(page_title="APS | Simulation Lab", page_icon="🧬", layout="wide")
+st.set_page_config(page_title="Adaptive Pathogen Surveillance (APS)", page_icon="🧬", layout="wide")
 
 @st.cache_resource(show_spinner="Training APS models on Justin's synthetic dataset...")
 def load_ml_artifacts():
@@ -276,11 +276,12 @@ with st.sidebar:
     st.selectbox("Hidden source", ["Random"] + sorted(build_facility().nodes),
                  key="source", format_func=lambda zone: "Random Source" if zone == "Random" else zone_label(zone))
     st.number_input("Random seed", min_value=0, max_value=2_000_000_000, step=1, key="seed")
-    st.slider("Initially sampled zones", 2, 7, step=1, key="initial_sensors")
-    st.slider("Sensor noise (standard deviation)", 0.0, 0.40, step=0.01, key="noise_std")
-    st.slider("Missing-reading probability", 0.0, 0.95, step=0.05, key="missing_rate")
-    st.slider("Source intensity", 0.20, 1.00, step=0.05, key="source_intensity")
-    st.slider("Distance decay", 0.10, 1.50, step=0.05, key="decay_rate")
+    with st.expander("Advanced sensor and signal settings", expanded=False):
+        st.slider("Initially sampled zones", 2, 7, step=1, key="initial_sensors")
+        st.slider("Sensor noise (standard deviation)", 0.0, 0.40, step=0.01, key="noise_std")
+        st.slider("Missing-reading probability", 0.0, 0.95, step=0.05, key="missing_rate")
+        st.slider("Source intensity", 0.20, 1.00, step=0.05, key="source_intensity")
+        st.slider("Distance decay", 0.10, 1.50, step=0.05, key="decay_rate")
     st.button(
         "Generate New Scenario (Random Source)",
         type="primary",
@@ -409,21 +410,19 @@ def reading_plot(snapshot):
     )
     return fig
 
-st.markdown('<div class="aps-tag">ARTIFICIAL INTELLIGENCE / INTERACTIVE SIMULATION</div>', unsafe_allow_html=True)
-st.title("Adaptive Pathogen Surveillance")
-st.caption("Scenario Lab | Explore how incomplete, noisy sensor data changes source localization.")
+st.markdown('<div class="aps-tag">CSC 4240 / INTERACTIVE PROJECT DEMONSTRATION</div>', unsafe_allow_html=True)
+st.title("Adaptive Pathogen Surveillance (APS)")
+st.caption(
+    "Eight simulated facility zones. Noisy or missing sensor readings. "
+    "Compare source estimates, request one additional measurement, and test performance across repeated events."
+)
 
-demo_tab, live, models_tab, adaptive_tab, batch_tab, about = st.tabs(["APS Demonstration", "Live Facility", "Model Comparison", "Adaptive Sampling", "Experiment Lab", "Research Method"])
+demo_tab, batch_tab, models_tab, adaptive_tab, live, about = st.tabs(
+    ["APS Demonstration", "Experiment Lab", "Model Comparison",
+     "Adaptive Sampling", "Live Facility", "Research Method"]
+)
 
 with demo_tab:
-    st.subheader("Source Localization: Live Simulation")
-    st.caption("Explore how sensor coverage, missing readings, and noise affect source localization in an eight-zone simulated facility.")
-    st.info(
-        "APS simulates eight connected zones. Room shapes are illustrative: "
-        "the connected graph and sensor readings come from the simulation, "
-        "not an architectural floor plan or airflow model. "
-        "The true source is hidden from the prediction methods."
-    )
 
     scene_cols = st.columns(3)
     for column, name in zip(scene_cols, DEMO_SCENES):
@@ -445,7 +444,7 @@ with demo_tab:
     st.caption(f"Scenario: {scene_name} | Seed: {params.seed} | "
                f"Initial sensor budget: {params.initial_sensors} zones")
 
-    st.markdown("#### 1. Simulated Facility")
+    st.markdown("#### Facility and Sensor Readings")
     view_left, view_right = st.columns([1.8, 1], gap="large")
     with view_left:
         demo_view = st.radio(
@@ -489,7 +488,6 @@ with demo_tab:
             " · ".join(f"{zone_label(zone)} ({prob:.1%})" for zone, prob in top_sources)
             + " — estimates under the assumed simulator model"
         )
-        st.metric("Random seed", params.seed)
         room = st.selectbox(
             "Inspect a Room", sorted(snap.readings),
             key="demo_selected_zone", format_func=zone_label,
@@ -504,15 +502,15 @@ with demo_tab:
             st.metric("True source", zone_label(snap.true_source))
             error = baseline_error(snap)
             st.caption(f"Baseline graph-distance error: {error if error is not None else 'N/A'} edges")
-        st.markdown("**Maximum-Sensor-Reading (Argmax) Algorithm**")
-        st.caption(
-            "A deterministic heuristic: predict the zone with the highest "
-            "available sensor value. It does not use model training."
-        )
-        st.markdown(r"$\hat{s} = \underset{i \in O}{\operatorname{arg\,max}}\; r_i$")
-        st.caption("O = observed zones; rᵢ = the reading at zone i.")
+        with st.expander("How the Argmax baseline works", expanded=False):
+            st.caption(
+                "The baseline predicts the zone with the strongest observed signal. "
+                "It uses no training or learned parameters."
+            )
+            st.markdown(r"$\hat{s} = \underset{i \in O}{\operatorname{arg\,max}}\; r_i$")
+            st.caption("O = observed zones; rᵢ = the reading at zone i.")
 
-    st.markdown("#### 2. Source Predictions")
+    st.markdown("#### Source Predictions")
     reveal_label = ("Hide True Source and Scoring" if st.session_state.demo_reveal
                     else "Show True Source and Scoring")
     st.button(
@@ -520,18 +518,18 @@ with demo_tab:
         on_click=toggle_demo_reveal, use_container_width=False,
         help="This updates the facility, scoring tables, and previous/current comparison.",
     )
-    st.write(
-        "**Argmax** selects the strongest available sensor. **Logistic Regression** "
-        "and **Random Forest** learn from observed values and missingness; their "
-        "robust versions also train on deliberately sparse and noisy views. "
-        "**Graph-Aware Bayesian Inference** scores all candidate sources "
-        "while integrating over unknown signal and noise settings."
-    )
-    st.caption(
-        "All methods are blind to the true source. Graph inference uses the "
-        "known facility connectivity and an assumed signal family, but not "
-        "the actual scenario intensity, decay, or noise settings."
-    )
+    with st.expander("What each prediction method does", expanded=False):
+        st.write(
+            "**Argmax:** strongest available sensor, no training. "
+            "**Logistic Regression:** learned weighted relationships between readings and zones. "
+            "**Random Forest:** 120 decision trees that combine nonlinear predictions. "
+            "**Graph-Aware Bayesian Inference:** ranks candidate zones using the facility graph "
+            "and plausible signal settings."
+        )
+        st.caption(
+            "The original and robust classifiers differ in training data, not model architecture. "
+            "The true source is not given to the predictors. Model probabilities are not calibrated."
+        )
     if not st.session_state.get("ml_enabled", False):
         if st.button("Train and Compare Models", key="demo_train_models", type="primary"):
             try:
@@ -574,7 +572,7 @@ with demo_tab:
         except (FileNotFoundError, ValueError) as error:
             st.error(f"Model comparison unavailable: {error}")
 
-    st.markdown("#### 3. Adaptive Sensor Selection")
+    st.markdown("#### Choose One Additional Measurement")
     st.caption(
         "The information-gain policy estimates which currently unobserved zone is most informative. "
         "The new reading is revealed only after the model selects the zone."
@@ -653,7 +651,7 @@ with demo_tab:
             comparison["Model"] = comparison["Model"].map(method_label)
             st.markdown("**Source Predictions Before and After Sampling**")
             st.dataframe(comparison, hide_index=True, use_container_width=True)
-            st.markdown("**Quick takeaway — impact of this additional reading**")
+            st.markdown("**Quick takeaway: impact of this additional reading**")
             for takeaway in sampling_takeaways(
                 comparison, reveal=st.session_state.demo_reveal,
             ):
@@ -665,187 +663,80 @@ with demo_tab:
         except (FileNotFoundError, ValueError) as error:
             st.error(f"Prediction comparison unavailable: {error}")
 
-    st.markdown("#### 4. Results Across Repeated Simulations")
-    graph_controls = st.columns([1, 1.7])
-    with graph_controls[0]:
-        st.button(
-            "Hide True Source" if st.session_state.demo_reveal else "Show True Source",
-            key="reveal_near_graphs", on_click=toggle_demo_reveal,
-            use_container_width=True,
-        )
-    with graph_controls[1]:
-        st.caption(
-            "Toggle source visibility and correctness scoring without scrolling back "
-            "to the facility. Saved aggregate charts remain unchanged."
-        )
-    summary_path = ROOT / "Results" / "Demo" / "sampling_summary.csv"
-    if summary_path.is_file():
-        saved = pd.read_csv(summary_path)
-        if "Graph-Aware Likelihood (Known Params)" in set(saved.get("model", [])):
-            st.warning(
-                "These saved experimental results belong to the previous "
-                "parameter-aware sampling system. All information-gain chart "
-                "values are out of date. Regenerate with: "
-                "python Scripts/prepare_demo_results.py"
+    with st.expander("Optional: compare two different scenarios", expanded=False):
+        prior_event = st.session_state.get("previous_snapshot")
+        if prior_event is None:
+            st.info(
+                "Generate a new seeded scenario or load another preset to compare "
+                "the previous event with the current one automatically. "
+                "The comparison stays in this browser session."
             )
         else:
-            required = {"condition", "model", "strategy", "trials", "accuracy",
-                        "mean_graph_error", "mean_additional_samples"}
-            if not required.issubset(saved):
-                st.error("Evaluation results could not be displayed because the saved summary is incomplete.")
-            else:
-                selected_condition = st.selectbox(
-                    "Evaluation condition", sorted(saved["condition"].unique()),
-                    key="demo_result_condition",
+            st.caption(
+                "Automatically preserves the last simulated event, including any "
+                "additional measurement. This is a comparison between DIFFERENT "
+                "events, not before/after sampling within one event."
+            )
+            prev_col, curr_col = st.columns(2)
+            with prev_col:
+                st.metric("Previous seed", prior_event.parameters.seed)
+                if st.session_state.demo_reveal:
+                    st.caption("Previous true source: " + zone_label(prior_event.true_source))
+                st.caption(
+                    "Previous observed readings: " +
+                    str(sum(r is not None for r in prior_event.readings.values())) + "/8"
                 )
-                subset = saved[saved["condition"] == selected_condition].copy()
-                methods = sorted(subset["model"].unique())
-                preferred = ["Logistic Regression", "Random Forest", GRAPH_MODEL_NAME]
-                shown_methods = st.multiselect(
-                    "Methods shown in chart and table", methods,
-                    default=[name for name in preferred if name in methods],
-                    key="demo_results_models", format_func=method_label,
+            with curr_col:
+                st.metric("Current seed", snap.parameters.seed)
+                if st.session_state.demo_reveal:
+                    st.caption("Current true source: " + zone_label(snap.true_source))
+                st.caption(
+                    "Current observed readings: " +
+                    str(sum(r is not None for r in snap.readings.values())) + "/8"
                 )
-                if GRAPH_MODEL_NAME not in methods:
-                    st.info(
-                        "Saved evaluations predate the new graph-aware method. "
-                        "Recalculate the repeated trials to compare the upgraded system."
+            try:
+                if st.session_state.get("ml_enabled", False):
+                    trained_models = load_ml_artifacts()
+                    previous_rows = all_current_predictions(trained_models, prior_event)
+                    current_rows = all_current_predictions(trained_models, snap)
+                else:
+                    previous_graph, _ = graph_for_snapshot(prior_event)
+                    current_graph, _ = graph_for_snapshot(snap)
+                    previous_rows = pd.DataFrame([
+                        {"model": ARGMAX_LABEL,
+                         "predicted_source": predict_baseline(prior_event.readings)},
+                        {"model": GRAPH_MODEL_NAME,
+                         "predicted_source": previous_graph},
+                    ])
+                    current_rows = pd.DataFrame([
+                        {"model": ARGMAX_LABEL,
+                         "predicted_source": predict_baseline(snap.readings)},
+                        {"model": GRAPH_MODEL_NAME,
+                         "predicted_source": current_graph},
+                    ])
+                event_comparison = comparison_table(
+                    prior_event, snap, previous_rows, current_rows,
+                    reveal=st.session_state.demo_reveal,
+                )
+                st.markdown("**How the models responded to two different events**")
+                with st.container():
+                    visible_events = display_zone_columns(
+                        event_comparison, ["Previous Prediction", "Current Prediction"]
                     )
-                subset = subset[subset["model"].isin(shown_methods)].copy()
-                subset["strategy"] = subset["strategy"].map({
-                    "static": "No Additional Sample",
-                    "random": "Random Extra Sample",
-                    "information_gain": "Information-Gain Sample",
-                })
-                fig = go.Figure()
-                for model_name, group in subset.groupby("model", sort=False):
-                    fig.add_trace(go.Bar(
-                        name=method_label(model_name), x=group["strategy"],
-                        y=group["accuracy"] * 100,
-                        text=group["accuracy"].map(lambda v: f"{v:.1%}"),
-                        textposition="outside",
-                        cliponaxis=False,
-                        textfont=dict(size=13),
-                    ))
-                fig.update_layout(
-                    title=f"Measured accuracy: {selected_condition}",
-                    barmode="group", height=440,
-                    yaxis=dict(range=[0, 115], title="Exact-source accuracy (%)",
-                               gridcolor="#33475D", dtick=20),
-                    margin=dict(t=70, l=65, r=30, b=110),
-                    legend=dict(orientation="h", x=0, y=-0.32),
-                    paper_bgcolor=PANEL, plot_bgcolor=PANEL,
-                    font=dict(color=MUTED),
-                )
-                st.plotly_chart(fig, use_container_width=True, key="aps_demo_results")
-                st.caption(
-                    "Both random and information-gain strategies use one additional measurement; "
-                    "the static strategy uses none. Results are based on repeated synthetic trials."
-                )
-                metrics_table = subset[[
-                    "model", "strategy", "trials", "accuracy",
-                    "mean_graph_error", "mean_additional_samples",
-                ]].copy()
-                metrics_table["accuracy"] = metrics_table["accuracy"].map(lambda v: f"{v:.1%}")
-                metrics_table["mean_graph_error"] = metrics_table["mean_graph_error"].map(
-                    lambda v: "N/A" if pd.isna(v) else f"{v:.2f}"
-                )
-                metrics_table["mean_additional_samples"] = metrics_table["mean_additional_samples"].map(
-                    lambda v: f"{v:.1f}"
-                )
-                metrics_table.columns = [
-                    "Model", "Sampling Strategy", "Trials", "Accuracy",
-                    "Mean Graph Error (Edges)", "Additional Measurements",
-                ]
-                metrics_table["Model"] = metrics_table["Model"].map(method_label)
-                if "missing_source_accuracy" in subset:
-                    metrics_table["Source Unobserved Accuracy"] = subset[
-                        "missing_source_accuracy"
-                    ].map(lambda v: "N/A" if pd.isna(v) else f"{v:.1%}")
-                st.dataframe(metrics_table, hide_index=True, use_container_width=True)
-                st.caption(
-                    "Source Unobserved Accuracy measures trials where the true source's "
-                    "initial sensor reading was missing. All results use seeded independent "
-                    "synthetic events. Blind graph inference marginalizes unknown "
-                    "physical parameters instead of using true scenario settings."
-                )
-    else:
-        st.info("Repeated-trial evaluation results are not available for display.")
-
-    st.markdown("#### 5. Previous vs. Current Scenario")
-    prior_event = st.session_state.get("previous_snapshot")
-    if prior_event is None:
-        st.info(
-            "Generate a new seeded scenario or load another preset to compare "
-            "the previous event with the current one automatically. "
-            "The comparison stays in this browser session."
-        )
-    else:
-        st.caption(
-            "Automatically preserves the last simulated event, including any "
-            "additional measurement. This is a comparison between DIFFERENT "
-            "events, not before/after sampling within one event."
-        )
-        prev_col, curr_col = st.columns(2)
-        with prev_col:
-            st.metric("Previous seed", prior_event.parameters.seed)
-            if st.session_state.demo_reveal:
-                st.caption("Previous true source: " + zone_label(prior_event.true_source))
-            st.caption(
-                "Previous observed readings: " +
-                str(sum(r is not None for r in prior_event.readings.values())) + "/8"
+                    visible_events["Model"] = visible_events["Model"].map(method_label)
+                    st.dataframe(visible_events, hide_index=True, use_container_width=True)
+                st.markdown("**Quick takeaways**")
+                for takeaway in scenario_takeaways(
+                    prior_event, snap, event_comparison,
+                    reveal=st.session_state.demo_reveal,
+                ):
+                    st.write("• " + takeaway)
+            except (FileNotFoundError, ValueError) as error:
+                st.warning(f"Scenario comparison unavailable: {error}")
+            st.button(
+                "Clear Previous Comparison",
+                key="clear_previous_scenario", on_click=clear_previous_scenario,
             )
-        with curr_col:
-            st.metric("Current seed", snap.parameters.seed)
-            if st.session_state.demo_reveal:
-                st.caption("Current true source: " + zone_label(snap.true_source))
-            st.caption(
-                "Current observed readings: " +
-                str(sum(r is not None for r in snap.readings.values())) + "/8"
-            )
-        try:
-            if st.session_state.get("ml_enabled", False):
-                trained_models = load_ml_artifacts()
-                previous_rows = all_current_predictions(trained_models, prior_event)
-                current_rows = all_current_predictions(trained_models, snap)
-            else:
-                previous_graph, _ = graph_for_snapshot(prior_event)
-                current_graph, _ = graph_for_snapshot(snap)
-                previous_rows = pd.DataFrame([
-                    {"model": ARGMAX_LABEL,
-                     "predicted_source": predict_baseline(prior_event.readings)},
-                    {"model": GRAPH_MODEL_NAME,
-                     "predicted_source": previous_graph},
-                ])
-                current_rows = pd.DataFrame([
-                    {"model": ARGMAX_LABEL,
-                     "predicted_source": predict_baseline(snap.readings)},
-                    {"model": GRAPH_MODEL_NAME,
-                     "predicted_source": current_graph},
-                ])
-            event_comparison = comparison_table(
-                prior_event, snap, previous_rows, current_rows,
-                reveal=st.session_state.demo_reveal,
-            )
-            st.markdown("**How the models responded to two different events**")
-            with st.container():
-                visible_events = display_zone_columns(
-                    event_comparison, ["Previous Prediction", "Current Prediction"]
-                )
-                visible_events["Model"] = visible_events["Model"].map(method_label)
-                st.dataframe(visible_events, hide_index=True, use_container_width=True)
-            st.markdown("**Quick takeaways**")
-            for takeaway in scenario_takeaways(
-                prior_event, snap, event_comparison,
-                reveal=st.session_state.demo_reveal,
-            ):
-                st.write("• " + takeaway)
-        except (FileNotFoundError, ValueError) as error:
-            st.warning(f"Scenario comparison unavailable: {error}")
-        st.button(
-            "Clear Previous Comparison",
-            key="clear_previous_scenario", on_click=clear_previous_scenario,
-        )
 
 
 with live:
@@ -1259,14 +1150,27 @@ with adaptive_tab:
 
 
 with batch_tab:
-    st.subheader("Argmax Baseline: Repeated Experiments")
-    st.write("Evaluate the Maximum-Sensor-Reading (Argmax) Baseline on independent simulated events. Each prediction selects the zone with the highest available reading. This rule uses no training data.")
-    n = st.slider("Trials", 20, 300, 100, 20)
-    if st.button("Run Argmax Trials", type="primary"):
-        st.session_state.batch_results = pd.DataFrame(batch_baseline(params, n=n))
+    st.subheader("Experiment Lab")
+    st.caption(
+        "Run a batch of simulated contamination events, then inspect where the "
+        "Argmax baseline predicted correctly, which zones it confused, and "
+        "whether missing readings changed accuracy."
+    )
+    controls_left, controls_right = st.columns([1, 2], gap="large")
+    with controls_left:
+        n = st.slider("Simulated trials", 20, 300, 100, 20, key="batch_trial_count")
+    with controls_right:
+        st.write("")
+        st.button(
+            "Run Argmax Trials", type="primary", key="run_argmax_trials",
+            use_container_width=True,
+            on_click=lambda: st.session_state.update(
+                batch_results=pd.DataFrame(batch_baseline(params, n=int(st.session_state.batch_trial_count)))
+            ),
+        )
     results = st.session_state.get("batch_results")
     if results is None:
-        st.info("Run an experiment to populate the charts and metrics.")
+        st.info("Choose the trial count and run the experiment to see its results.")
     else:
         accuracy = results["correct"].mean()
         graph_error = results["graph_distance"].mean()
@@ -1275,62 +1179,82 @@ with batch_tab:
         c1.metric("Exact-source accuracy", f"{accuracy:.1%}")
         c2.metric("Mean graph error", f"{graph_error:.2f} edges" if pd.notna(graph_error) else "N/A")
         c3.metric("No-reading trials", f"{missing}/{len(results)}")
-        summary = results.groupby("true_source").agg(accuracy=("correct", "mean"), trials=("correct", "size")).reset_index()
-        fig = go.Figure(go.Bar(
-            x=summary["true_source"].map(zone_label), y=summary["accuracy"] * 100, marker_color=CYAN,
-            customdata=summary["trials"],
-            hovertemplate="%{x}: %{y:.1f}% (n=%{customdata})<extra></extra>",
-        ))
-        fig.update_layout(title="Argmax Baseline Accuracy by True Source", height=345,
-                          paper_bgcolor=PANEL, plot_bgcolor=PANEL, font=dict(color=MUTED),
-                          yaxis=dict(range=[0, 110], title="Accuracy (%)", gridcolor="#26384f"))
-        st.plotly_chart(fig, use_container_width=True, key="aps_baseline_accuracy")
-        st.markdown("#### Diagnostic evaluation (Owen integration)")
         st.caption(
-            "The following plots use these same seeded simulation trial records—not "
-            "a separate uploaded dataset. Missingness means the actual number of "
-            "unavailable zones; a no-reading prediction is counted as incorrect."
+            "Correct means the predicted zone exactly matches the simulated source. "
+            "Graph error counts shortest-path edges from the prediction to the source; "
+            "lower is better. All trials count toward accuracy, including abstentions."
         )
+
         zone_order = sorted(build_facility().nodes)
         confusion = prediction_counts(results, zone_order)
-        heatmap = go.Figure(go.Heatmap(
-            z=confusion.to_numpy(), x=[zone_label(z) for z in confusion.columns],
-            y=[zone_label(z) for z in confusion.index],
-            colorscale="Blues", text=confusion.to_numpy(),
-            texttemplate="%{text}", hovertemplate="True: %{y}<br>Predicted: %{x}<br>Trials: %{z}<extra></extra>",
-        ))
-        heatmap.update_layout(
-            title="Argmax prediction confusion matrix",
-            xaxis_title="Predicted source", yaxis_title="Actual source",
-            paper_bgcolor=PANEL, plot_bgcolor=PANEL, font=dict(color=MUTED),
-            height=470, margin=dict(l=85, r=20, t=65, b=105),
-        )
-        st.plotly_chart(heatmap, use_container_width=True, key="aps_argmax_confusion")
         missing_summary = accuracy_by_missingness(results, total_zones=len(zone_order))
-        missing_fig = go.Figure(go.Bar(
-            x=missing_summary["missing_readings"], y=missing_summary["accuracy"] * 100,
-            text=[f"n={v}" for v in missing_summary["trials"]],
-            textposition="outside", marker_color=CYAN,
-            customdata=missing_summary["trials"],
-            hovertemplate="%{x} missing readings<br>Accuracy %{y:.1f}%<br>Trials %{customdata}<extra></extra>",
-        ))
-        missing_fig.update_layout(
-            title="Argmax accuracy vs. actual missing sensor readings",
-            xaxis=dict(title="Unavailable zones (of 8)", dtick=1),
-            yaxis=dict(title="Exact-source accuracy (%)", range=[0, 115]),
-            paper_bgcolor=PANEL, plot_bgcolor=PANEL, font=dict(color=MUTED),
-            height=370, margin=dict(l=65, r=30, t=65, b=65),
+        left_chart, right_chart = st.columns(2, gap="large")
+        with left_chart:
+            heatmap = go.Figure(go.Heatmap(
+                z=confusion.to_numpy(),
+                x=[zone_label(z) for z in confusion.columns],
+                y=[zone_label(z) for z in confusion.index],
+                colorscale="Blues",
+                text=confusion.to_numpy(),
+                texttemplate="%{text}",
+                hovertemplate="True: %{y}<br>Predicted: %{x}<br>Trials: %{z}<extra></extra>",
+            ))
+            heatmap.update_layout(
+                title="Where predictions were correct or confused",
+                xaxis_title="Predicted source", yaxis_title="Actual source",
+                paper_bgcolor=PANEL, plot_bgcolor=PANEL, font=dict(color=MUTED),
+                height=405, margin=dict(l=70, r=15, t=65, b=90),
+            )
+            st.plotly_chart(heatmap, use_container_width=True, key="aps_argmax_confusion")
+        with right_chart:
+            missing_fig = go.Figure(go.Bar(
+                x=missing_summary["missing_readings"],
+                y=missing_summary["accuracy"] * 100,
+                text=[f"n={v}" for v in missing_summary["trials"]],
+                textposition="outside", marker_color=CYAN,
+                customdata=missing_summary["trials"],
+                hovertemplate="%{x} missing readings<br>Accuracy %{y:.1f}%<br>Trials %{customdata}<extra></extra>",
+            ))
+            missing_fig.update_layout(
+                title="Accuracy by missing-reading count",
+                xaxis=dict(title="Unavailable zones (of 8)", dtick=1),
+                yaxis=dict(title="Exact-source accuracy (%)", range=[0, 115]),
+                paper_bgcolor=PANEL, plot_bgcolor=PANEL, font=dict(color=MUTED),
+                height=405, margin=dict(l=60, r=15, t=65, b=75),
+            )
+            st.plotly_chart(missing_fig, use_container_width=True, key="aps_argmax_missingness")
+        st.caption(
+            "Confusion matrix rows are true sources and columns are predicted sources. "
+            "The missingness chart groups trials by how many sensor values were unavailable. "
+            "Both plots use the same simulated batch, not uploaded observations."
         )
-        st.plotly_chart(missing_fig, use_container_width=True, key="aps_argmax_missingness")
-        st.download_button(
-            "Download confusion matrix CSV", confusion.to_csv().encode("utf-8"),
-            file_name="aps_argmax_confusion_matrix.csv", mime="text/csv",
-        )
-        st.caption("All trials count toward accuracy, including abstentions as incorrect. Graph-distance error excludes abstentions.")
-        st.download_button("Download trial records", results.to_csv(index=False).encode(),
-                           file_name="aps_baseline_trials.csv", mime="text/csv")
-        with st.expander("Inspect trial records"):
-            shown_baseline = results.rename(columns={
+
+        with st.expander("Per-zone accuracy, downloads, and individual trial records", expanded=False):
+            by_source = results.groupby("true_source").agg(
+                accuracy=("correct", "mean"), trials=("correct", "size")
+            ).reset_index()
+            source_fig = go.Figure(go.Bar(
+                x=by_source["true_source"].map(zone_label),
+                y=by_source["accuracy"] * 100, marker_color=CYAN,
+                customdata=by_source["trials"],
+                hovertemplate="%{x}: %{y:.1f}% (n=%{customdata})<extra></extra>",
+            ))
+            source_fig.update_layout(
+                title="Argmax accuracy by true source",
+                height=325, paper_bgcolor=PANEL, plot_bgcolor=PANEL,
+                font=dict(color=MUTED),
+                yaxis=dict(title="Accuracy (%)", range=[0, 110]),
+            )
+            st.plotly_chart(source_fig, use_container_width=True, key="aps_baseline_accuracy")
+            st.download_button(
+                "Download confusion matrix CSV", confusion.to_csv().encode("utf-8"),
+                file_name="aps_argmax_confusion_matrix.csv", mime="text/csv",
+            )
+            st.download_button(
+                "Download trial records", results.to_csv(index=False).encode(),
+                file_name="aps_baseline_trials.csv", mime="text/csv",
+            )
+            records = results.rename(columns={
                 "run_id": "Trial", "seed": "Seed", "true_source": "True Source",
                 "predicted_source": "Predicted Source", "correct": "Correct",
                 "graph_distance": "Graph Error", "observed_count": "Available Readings",
@@ -1338,8 +1262,107 @@ with batch_tab:
                 "missing_rate": "Missing Probability",
                 "source_intensity": "Source Intensity", "decay_rate": "Distance Decay",
             })
-            shown_baseline = display_zone_columns(shown_baseline, ["True Source", "Predicted Source"])
-            st.dataframe(shown_baseline, use_container_width=True, hide_index=True)
+            records = display_zone_columns(records, ["True Source", "Predicted Source"])
+            st.dataframe(records, use_container_width=True, hide_index=True)
+    with st.expander("Saved evaluation: model and sampling comparison", expanded=False):
+        st.caption(
+            "Four conditions, 100 matched events per condition. Static takes no extra sample; "
+            "random and information gain each take one. These results are generated using "
+            "Scripts/prepare_demo_results.py and loaded from Results/Demo."
+        )
+        summary_path = ROOT / "Results" / "Demo" / "sampling_summary.csv"
+        if summary_path.is_file():
+            saved = pd.read_csv(summary_path)
+            if "Graph-Aware Likelihood (Known Params)" in set(saved.get("model", [])):
+                st.warning(
+                    "These saved experimental results belong to the previous "
+                    "parameter-aware sampling system. All information-gain chart "
+                    "values are out of date. Regenerate with: "
+                    "python Scripts/prepare_demo_results.py"
+                )
+            else:
+                required = {"condition", "model", "strategy", "trials", "accuracy",
+                            "mean_graph_error", "mean_additional_samples"}
+                if not required.issubset(saved):
+                    st.error("Evaluation results could not be displayed because the saved summary is incomplete.")
+                else:
+                    selected_condition = st.selectbox(
+                        "Evaluation condition", sorted(saved["condition"].unique()),
+                        key="demo_result_condition",
+                    )
+                    subset = saved[saved["condition"] == selected_condition].copy()
+                    methods = sorted(subset["model"].unique())
+                    preferred = ["Logistic Regression", "Random Forest", GRAPH_MODEL_NAME]
+                    shown_methods = st.multiselect(
+                        "Methods shown in chart and table", methods,
+                        default=[name for name in preferred if name in methods],
+                        key="demo_results_models", format_func=method_label,
+                    )
+                    if GRAPH_MODEL_NAME not in methods:
+                        st.info(
+                            "Saved evaluations predate the new graph-aware method. "
+                            "Recalculate the repeated trials to compare the upgraded system."
+                        )
+                    subset = subset[subset["model"].isin(shown_methods)].copy()
+                    subset["strategy"] = subset["strategy"].map({
+                        "static": "No Additional Sample",
+                        "random": "Random Extra Sample",
+                        "information_gain": "Information-Gain Sample",
+                    })
+                    fig = go.Figure()
+                    for model_name, group in subset.groupby("model", sort=False):
+                        fig.add_trace(go.Bar(
+                            name=method_label(model_name), x=group["strategy"],
+                            y=group["accuracy"] * 100,
+                            text=group["accuracy"].map(lambda v: f"{v:.1%}"),
+                            textposition="outside",
+                            cliponaxis=False,
+                            textfont=dict(size=13),
+                        ))
+                    fig.update_layout(
+                        title=f"Measured accuracy: {selected_condition}",
+                        barmode="group", height=440,
+                        yaxis=dict(range=[0, 115], title="Exact-source accuracy (%)",
+                                   gridcolor="#33475D", dtick=20),
+                        margin=dict(t=70, l=65, r=30, b=110),
+                        legend=dict(orientation="h", x=0, y=-0.32),
+                        paper_bgcolor=PANEL, plot_bgcolor=PANEL,
+                        font=dict(color=MUTED),
+                    )
+                    st.plotly_chart(fig, use_container_width=True, key="aps_demo_results")
+                    st.caption(
+                        "Both random and information-gain strategies use one additional measurement; "
+                        "the static strategy uses none. Results are based on repeated synthetic trials."
+                    )
+                    metrics_table = subset[[
+                        "model", "strategy", "trials", "accuracy",
+                        "mean_graph_error", "mean_additional_samples",
+                    ]].copy()
+                    metrics_table["accuracy"] = metrics_table["accuracy"].map(lambda v: f"{v:.1%}")
+                    metrics_table["mean_graph_error"] = metrics_table["mean_graph_error"].map(
+                        lambda v: "N/A" if pd.isna(v) else f"{v:.2f}"
+                    )
+                    metrics_table["mean_additional_samples"] = metrics_table["mean_additional_samples"].map(
+                        lambda v: f"{v:.1f}"
+                    )
+                    metrics_table.columns = [
+                        "Model", "Sampling Strategy", "Trials", "Accuracy",
+                        "Mean Graph Error (Edges)", "Additional Measurements",
+                    ]
+                    metrics_table["Model"] = metrics_table["Model"].map(method_label)
+                    if "missing_source_accuracy" in subset:
+                        metrics_table["Source Unobserved Accuracy"] = subset[
+                            "missing_source_accuracy"
+                        ].map(lambda v: "N/A" if pd.isna(v) else f"{v:.1%}")
+                    st.dataframe(metrics_table, hide_index=True, use_container_width=True)
+                    st.caption(
+                        "Source Unobserved Accuracy measures trials where the true source's "
+                        "initial sensor reading was missing. All results use seeded independent "
+                        "synthetic events. Blind graph inference marginalizes unknown "
+                        "physical parameters instead of using true scenario settings."
+                    )
+        else:
+            st.info("Repeated-trial evaluation results are not available for display.")
 
 with about:
     st.subheader("Research Question")
