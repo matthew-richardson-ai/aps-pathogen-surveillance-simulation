@@ -8,11 +8,16 @@ spatial snapshot, not a live biosensor system, airflow model, or clinical tool.*
 
 The dashboard opens with the full name **Adaptive Pathogen Surveillance (APS)**.
 The six navigation tabs now place **APS Demonstration** and **Experiment Lab**
-first. Start by loading the **Missing Readings** preset and showing the
-facility's source predictions. If time permits, select one additional sensor
+first. Start by loading the **Missing Readings** preset, then select
+**Prepare ML Models** below the scenario buttons. This fits the original
+and robust Logistic Regression and Random Forest models using the committed
+training data and caches them. The scenario controls are for testing and do
+not change training data. Then show the facility's source predictions. If time permits, select one additional sensor
 measurement and reveal the source. Switch to **Experiment Lab**, leave the
 trial count at 100, and click **Run Argmax Trials**. The two charts show
 predictions versus actual source zones and accuracy by missing-reading count.
+The Experiment Lab slider creates 20 to 300 new seeded simulation events
+for evaluating Argmax. It does not fit or retrain ML models.
 
 Explanatory notes, previous-scenario comparisons, and saved multi-model
 experiments are collapsed to reduce scrolling. The sidebar keeps routine
