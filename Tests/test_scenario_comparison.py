@@ -66,24 +66,39 @@ def test_duplicate_methods_rejected():
         comparison_table(previous, current, duplicate, new)
 
 
-def test_two_reveal_buttons_use_the_same_pre_render_callback():
+def test_reveal_controls_use_pre_render_callbacks():
+    """The compact presentation keeps one reveal button and a synced checkbox."""
     source = (Path(__file__).resolve().parents[1] / "OB" / "live_dashboard.py").read_text(
         encoding="utf-8"
     )
     tree = ast.parse(source)
-    button_nodes = [
+    buttons = [
         node for node in ast.walk(tree)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
         and node.func.attr == "button"
         and any(kw.arg == "key" and isinstance(kw.value, ast.Constant)
-                and kw.value.value in {"reveal_near_predictions", "reveal_near_graphs"}
+                and kw.value.value == "reveal_near_predictions"
                 for kw in node.keywords)
     ]
-    assert len(button_nodes) == 2
-    assert all(
-        any(kw.arg == "on_click" and isinstance(kw.value, ast.Name)
-            and kw.value.id == "toggle_demo_reveal" for kw in node.keywords)
-        for node in button_nodes
+    assert len(buttons) == 1
+    assert any(
+        kw.arg == "on_click" and isinstance(kw.value, ast.Name)
+        and kw.value.id == "toggle_demo_reveal"
+        for kw in buttons[0].keywords
+    )
+    checkboxes = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "checkbox"
+        and any(kw.arg == "key" and isinstance(kw.value, ast.Constant)
+                and kw.value.value == "demo_reveal"
+                for kw in node.keywords)
+    ]
+    assert len(checkboxes) == 1
+    assert any(
+        kw.arg == "on_change" and isinstance(kw.value, ast.Name)
+        and kw.value.id == "sync_demo_reveal"
+        for kw in checkboxes[0].keywords
     )
     assert "st.session_state.previous_snapshot = prior_snapshot" in source
 
