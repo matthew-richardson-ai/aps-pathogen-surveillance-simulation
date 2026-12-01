@@ -6,8 +6,8 @@ import pandas as pd
 import pytest
 
 from Localization.dataset_catalog import (
-    ZONES, bundled_dataset_paths, dataset_profile, read_dataset,
-    validate_dataset_frame,
+    ZONES, bundled_dataset_paths, dataset_display_name, dataset_profile,
+    read_dataset, validate_dataset_frame,
 )
 from Localization.ml_pipeline import default_dataset_path, train_models
 from Simulation.facility import build_facility
@@ -116,3 +116,19 @@ def test_default_committed_dataset_has_compatible_schema_and_splits():
     assert 0 < details["train"] < details["rows"]
     assert 0 < details["test"] < details["rows"]
     assert details["source_zones"] == 8
+
+
+
+def test_concise_dataset_display_names_preserve_underlying_csv_identity():
+    """Display aliases must not change the file used by the training pipeline."""
+    assert dataset_display_name(
+        "Justin/Data/outbreak_dataset_20261101_230700_744788.csv"
+    ) == "APS Synthetic Benchmark (10K)"
+    assert dataset_display_name(
+        "Justin/Data/outbreak_dataset_20261031_141822_467711.csv"
+    ) == "Legacy Sensor Set A"
+    assert dataset_display_name(
+        "Justin/Data/outbreak_dataset_20261031_173409_899304.csv"
+    ) == "Legacy Sensor Set B"
+    assert dataset_display_name("Extra Noise Dataset") == "Extra Noise Dataset"
+    assert default_dataset_path().name == "outbreak_dataset_20261101_230700_744788.csv"
