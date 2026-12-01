@@ -21,6 +21,21 @@ REQUIRED_COLUMNS = set(FEATURE_COLUMNS) | {"run_id", "split", "true_source_node"
 VALID_SPLITS = {"train", "validation", "test"}
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
+# Human-readable labels change the presentation only; paths remain unmodified.
+DATASET_LABELS = {
+    "outbreak_dataset_20261101_230700_744788.csv": "APS Synthetic Benchmark (10K)",
+    "outbreak_dataset_20261031_141822_467711.csv": "Legacy Sensor Set A",
+    "outbreak_dataset_20261031_173409_899304.csv": "Legacy Sensor Set B",
+}
+
+
+def dataset_display_name(dataset_path: str | Path) -> str:
+    """Show concise names while retaining unambiguous original CSV paths."""
+    filename = Path(dataset_path).name
+    return DATASET_LABELS.get(filename, filename)
+
+
+
 
 def bundled_dataset_paths(root: Path) -> list[Path]:
     """Find the versioned CSVs shipped with APS without modifying the files."""
