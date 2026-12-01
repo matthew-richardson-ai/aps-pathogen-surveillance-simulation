@@ -1513,9 +1513,19 @@ with batch_tab:
     with st.expander("Saved evaluation: model and sampling comparison", expanded=False):
         st.caption(
             "Four conditions, 100 matched events per condition. Static takes no extra sample; "
-            "random and information gain each take one. These results are generated using "
-            "Scripts/prepare_demo_results.py and loaded from Results/Demo."
+            "random and information gain each take one. These results were generated "
+            "with the repository's default dataset using Scripts/prepare_demo_results.py."
         )
+        if st.session_state.get("aps_dataset_choice") not in (
+            None, str(default_dataset_path().relative_to(ROOT)),
+        ):
+            st.warning(
+                "These saved aggregate results belong to the default repository "
+                "training dataset, NOT the CSV currently selected above. For a "
+                "comparison fitted to your chosen CSV, use Model Comparison or "
+                "run Adaptive Sampling. The Experiment Lab baseline trials "
+                "themselves do not require training data."
+            )
         summary_path = ROOT / "Results" / "Demo" / "sampling_summary.csv"
         if summary_path.is_file():
             saved = pd.read_csv(summary_path)
