@@ -423,7 +423,13 @@ demo_tab, batch_tab, models_tab, adaptive_tab, live, about = st.tabs(
 )
 
 with demo_tab:
-    st.markdown("**Choose a simulation scenario**")
+    st.markdown("**Demonstration workflow**")
+    st.caption(
+        "1. Choose conditions  →  2. Prepare models once  →  "
+        "3. Compare predictions  →  4. Request one more reading  →  "
+        "5. Reveal the source and evaluate"
+    )
+    st.markdown("**1. Choose simulation conditions**")
 
     scene_cols = st.columns(3)
     for column, name in zip(scene_cols, DEMO_SCENES):
@@ -445,6 +451,7 @@ with demo_tab:
     st.caption(f"Scenario: {scene_name} | Seed: {params.seed} | "
                f"Initial sensor budget: {params.initial_sensors} zones")
 
+    st.markdown("**2. Prepare supervised ML models (once)**")
     prepare_left, prepare_right = st.columns([1.1, 2], gap="medium")
     with prepare_left:
         if not st.session_state.get("ml_enabled", False):
@@ -462,12 +469,36 @@ with demo_tab:
             st.success("ML models ready")
     with prepare_right:
         st.caption(
-            "Prepare once before comparing predictions. Logistic Regression and "
-            "Random Forest are fitted using the saved training dataset and "
-            "cached for reuse. Changing the scenario does not retrain them."
+            "Fits original and robust Logistic Regression / Random Forest models from "
+            "the committed synthetic training data and evaluates them on held-out events. "
+            "Fitted models are cached; changing the scenario does not retrain them."
         )
 
-    st.markdown("#### Facility and Sensor Readings")
+    with st.expander("How training and evaluation differ", expanded=False):
+        train_explanation, eval_explanation = st.columns(2, gap="medium")
+        with train_explanation:
+            st.markdown("**Model preparation**")
+            st.markdown(
+                "- No pretrained model files are committed. The first preparation fits the "
+                "classifiers using the existing training split.\n"
+                "- Both original and robust versions are fitted, then scored on an "
+                "untouched held-out test split.\n"
+                "- Streamlit caches the fitted models for reuse within the application. "
+                "Scenario changes affect the demo readings, not the training dataset."
+            )
+        with eval_explanation:
+            st.markdown("**Simulation and evaluation**")
+            st.markdown(
+                "- Argmax selects the strongest observed reading without training.\n"
+                "- Graph-Aware Bayesian Inference uses the known graph and a defined "
+                "signal model, not a fitted classifier.\n"
+                "- Experiment Lab generates 20 to 300 new seeded simulated events to "
+                "evaluate **Argmax only**. It does not train the ML models.\n"
+                "- The lab reports exact-source accuracy, graph-distance error, "
+                "a confusion matrix, and accuracy by missing readings."
+            )
+
+    st.markdown("#### 3. Facility and Source Predictions")
     view_left, view_right = st.columns([1.8, 1], gap="large")
     with view_left:
         demo_view = st.radio(
@@ -533,7 +564,7 @@ with demo_tab:
             st.markdown(r"$\hat{s} = \underset{i \in O}{\operatorname{arg\,max}}\; r_i$")
             st.caption("O = observed zones; rᵢ = the reading at zone i.")
 
-    st.markdown("#### Source Predictions")
+    st.markdown("**Compare predictions from the current simulated event**")
     reveal_label = ("Hide True Source and Scoring" if st.session_state.demo_reveal
                     else "Show True Source and Scoring")
     st.button(
@@ -591,7 +622,7 @@ with demo_tab:
             "Argmax and Graph-Aware Bayesian Inference are available without ML training."
         )
 
-    st.markdown("#### Choose One Additional Measurement")
+    st.markdown("#### 4. Request One Additional Measurement")
     st.caption(
         "The information-gain policy estimates which currently unobserved zone is most informative. "
         "The new reading is revealed only after the model selects the zone."
@@ -682,6 +713,11 @@ with demo_tab:
         except (FileNotFoundError, ValueError) as error:
             st.error(f"Prediction comparison unavailable: {error}")
 
+    st.markdown("#### 5. Reveal the Source and Evaluate")
+    st.caption(
+        "Use Reveal True Source above to compare the predictions with known simulation "
+        "truth. Then open Experiment Lab for repeated-trial evaluation."
+    )
     with st.expander("Optional: compare two different scenarios", expanded=False):
         prior_event = st.session_state.get("previous_snapshot")
         if prior_event is None:
@@ -1170,11 +1206,28 @@ with adaptive_tab:
 
 with batch_tab:
     st.subheader("Experiment Lab")
+    st.markdown("**Repeated simulation tests, not model training**")
     st.caption(
-        "Run new, seeded simulation events using the current sidebar conditions. "
-        "Each trial generates sensor readings and checks the Argmax baseline against "
-        "the known source. This is evaluation, not ML model training."
+        "Choose 20 to 300 new seeded events. Each event has a randomly assigned hidden "
+        "source and simulated sensor readings based on the sidebar's noise, missingness "
+        "and other signal settings. The source selector in the sidebar is ignored for "
+        "these batch trials. This lab tests the training-free Argmax baseline only."
     )
+    with st.expander("What happens in each trial, and what is measured?", expanded=False):
+        st.markdown(
+            "1. **Generate:** Assign a random source and simulate sensor readings with "
+            "the selected conditions and a reproducible seed.\n"
+            "2. **Predict:** Argmax chooses the zone with the highest available reading. "
+            "No classifier is fitted or retrained.\n"
+            "3. **Score:** Compare its prediction with the hidden source. Record exact "
+            "accuracy, shortest-path graph error, and missing readings.\n"
+            "4. **Summarize:** Show overall accuracy, a confusion matrix, and accuracy "
+            "grouped by how many sensor readings were missing."
+        )
+        st.caption(
+            "To compare Logistic Regression, Random Forest, or information-gain sampling, "
+            "use Model Comparison, Adaptive Sampling, or the saved evaluation below."
+        )
     controls_left, controls_right = st.columns([1, 2], gap="large")
     with controls_left:
         n = st.slider(
