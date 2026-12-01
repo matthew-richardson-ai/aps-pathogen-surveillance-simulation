@@ -26,7 +26,8 @@ from Localization.robust_training import augment_sparse_training
 from Localization.graph_likelihood import GRAPH_MODEL_NAME, graph_prediction
 from Simulation.facility import build_facility
 
- @dataclass
+
+@dataclass
 class ModelArtifacts:
     models: dict[str, Pipeline]
     source_path: str
