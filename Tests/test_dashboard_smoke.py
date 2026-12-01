@@ -35,3 +35,14 @@ def test_experiment_lab_runs_trials_without_errors():
         pytest.fail(f"Experiment Lab raised: {[item.message for item in app.exception]}")
     assert "batch_results" in app.session_state
     assert len(app.session_state["batch_results"]) == 100
+
+
+def test_model_preparation_precedes_facility_visualization():
+    """Audience sees the one-time supervised training control before the demo."""
+    source = (ROOT / "OB" / "live_dashboard.py").read_text(encoding="utf-8")
+    assert source.count('"Prepare ML Models"') == 1
+    assert source.index('"Prepare ML Models"') < source.index("#### Facility and Sensor Readings")
+    assert "Train and Compare Models" not in source
+    assert "Simulated events (not training examples)" in source
+    assert "- **Argmax baseline:**" in source
+    assert "- **Graph-Aware Bayesian Inference:**" in source
