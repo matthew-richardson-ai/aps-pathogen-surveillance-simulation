@@ -37,6 +37,8 @@ class ModelArtifacts:
     test_predictions: pd.DataFrame
     augmented_train_count: int = 0
     reference_models: dict[str, Pipeline] | None = None
+    data_domain: str = "synthetic_aps"
+    independent_event_count: int = 0
 
 
 def default_dataset_path() -> Path:
@@ -147,6 +149,14 @@ def train_models(
         frame = read_dataset(dataset_bytes=dataset_bytes)
         source_name = dataset_name or "Uploaded CSV (session only)"
     validate_dataset_frame(frame)
+    data_domain = (
+        str(frame["data_domain"].iloc[0])
+        if "data_domain" in frame else "synthetic_aps"
+    )
+    independent_event_count = (
+        int(frame["group_id"].nunique())
+        if "group_id" in frame else len(frame)
+    )
     training = frame[frame["split"] == "train"].copy()
     testing = frame[frame["split"] == "test"].copy()
 
@@ -165,21 +175,24 @@ def train_models(
     for estimator in models.values():
         estimator.fit(augmented_x, augmented_y)
 
-    graph = build_facility()
+    graph = build_facility() if data_domain == "synthetic_aps" else None
     original = [(f"{name} (Original)", estimator.predict(X_test).tolist())
                 for name, estimator in reference_models.items()]
     robust = [(name, estimator.predict(X_test).tolist())
               for name, estimator in models.items()]
     predictions = [("Strongest sensor", _baseline_predict(testing)), *original, *robust]
     # Blind graph inference is always comparable: no privileged test metadata.
-    predictions.append((GRAPH_MODEL_NAME, _graph_test_predictions(testing)))
+    if data_domain == "synthetic_aps":
+        predictions.append((GRAPH_MODEL_NAME, _graph_test_predictions(testing)))
+    # The METEC field sensor geometry is not APS's eight-room graph.
+    # Never score blind graph inference against physically unrelated locations.
 
     truths = testing["true_source_node"].astype(str).tolist()
     results = []
     for model_name, guesses in predictions:
         for (_, record), truth, guess in zip(testing.iterrows(), truths, guesses):
             error = (
-                np.nan if guess is None
+                np.nan if guess is None or graph is None
                 else nx.shortest_path_length(graph, source=truth, target=str(guess))
             )
             results.append({
@@ -208,6 +221,8 @@ def train_models(
         test_predictions=test_predictions,
         augmented_train_count=len(augmented_x),
         reference_models=reference_models,
+        data_domain=data_domain,
+        independent_event_count=independent_event_count,
     )
 
 
