@@ -1,4 +1,14 @@
-﻿# APS Project Quick Reference Guide
+# APS Project Quick Reference Guide
+
+**Historical midpoint plan:** This guide preserves the initial architecture
+and proposed work. Placeholder modules such as
+`Localization/source_localizer.py`, `Adaptive/confidence.py`, and
+`Evaluation/experiments.py` were superseded by implemented components
+and are no longer included in the completed branch.
+
+For the current running system, see the root [README](../README.md),
+`Localization/ml_pipeline.py`, `Localization/graph_likelihood.py`,
+`Adaptive/sampler.py`, and `OB/adaptive_experiments.py`.
 
 ## Adaptive Pathogen Surveillance â€” Simulation Project
 

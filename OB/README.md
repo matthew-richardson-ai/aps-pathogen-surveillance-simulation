@@ -1,5 +1,13 @@
 # APS Visualization Starter
 
+> **Historical prototype, not the final APS dashboard.** The standalone
+> `aps_app.py`, `aps_viz.py`, and sample files were used while developing
+> the visualization. They are kept as earlier work and do not produce the
+> final project's current model results. For the integrated presentation,
+> run `python -m streamlit run OB/live_dashboard.py` from the repository
+> root. See the [current dashboard guide](LIVE_DASHBOARD_README.md).
+
+
 This package supports the **visualization/evaluation** responsibility for the simulation-only CSC 4240 Adaptive Pathogen Surveillance project. It does not train machine-learning models, implement the adaptive policy, or represent real sensor data.
 
 ## Included files

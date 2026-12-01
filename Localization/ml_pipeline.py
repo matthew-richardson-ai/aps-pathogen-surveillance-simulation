@@ -1,4 +1,4 @@
-"""Train APS source-localization models using Justin's split synthetic data.
+"""Train APS source-localization models using split synthetic sensor data.
 
 Only the eight sensor readings and missingness indicators are model inputs.
 Source labels, scenario metadata and optional extra samples are excluded.
@@ -19,13 +19,12 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from Localization.baselines import strongest_sensor
-from Simulation.facility import build_facility
-
-ZONES = tuple(f"zone_{i}" for i in range(1, 9))
-FEATURE_COLUMNS = tuple(
-    field for zone in ZONES
-    for field in (f"{zone}_reading", f"{zone}_missing")
+from Localization.dataset_catalog import (
+    FEATURE_COLUMNS, ZONES, read_dataset, validate_dataset_frame,
 )
+from Localization.robust_training import augment_sparse_training
+from Localization.graph_likelihood import GRAPH_MODEL_NAME, graph_prediction
+from Simulation.facility import build_facility
 
 
 @dataclass
@@ -36,10 +35,14 @@ class ModelArtifacts:
     test_count: int
     scores: pd.DataFrame
     test_predictions: pd.DataFrame
+    augmented_train_count: int = 0
+    reference_models: dict[str, Pipeline] | None = None
+    data_domain: str = "synthetic_aps"
+    independent_event_count: int = 0
 
 
 def default_dataset_path() -> Path:
-    """Locate Justin's data in either the current or legacy branch layout."""
+    """Locate the newest bundled synthetic training CSV."""
     root = Path(__file__).resolve().parents[1]
     directories = (
         root / "Team" / "Justin" / "Data",
@@ -52,7 +55,7 @@ def default_dataset_path() -> Path:
     locations = ", ".join(str(path.relative_to(root)) for path in directories)
     raise FileNotFoundError(
         f"No APS training dataset found. Checked {locations}. "
-        "The repository's Justin dataset must be present before training."
+        "A compatible split synthetic dataset must be available before training."
     )
 
 
@@ -84,30 +87,9 @@ def _baseline_predict(frame: pd.DataFrame) -> list[str | None]:
     return guesses
 
 
-def train_models(dataset_path: str | Path | None = None) -> ModelArtifacts:
-    path = Path(dataset_path) if dataset_path is not None else default_dataset_path()
-    frame = pd.read_csv(path)
-    required = set(FEATURE_COLUMNS) | {"true_source_node", "split", "run_id"}
-    missing = required - set(frame.columns)
-    if missing:
-        raise ValueError(f"Dataset missing columns: {sorted(missing)}")
-    if frame["run_id"].duplicated().any():
-        raise ValueError("Each run_id must identify a unique simulated scenario")
-    bad_sources = set(frame["true_source_node"].dropna()) - set(ZONES)
-    if bad_sources or frame["true_source_node"].isna().any():
-        raise ValueError("Dataset has missing or invalid source labels")
-    training = frame[frame["split"] == "train"].copy()
-    testing = frame[frame["split"] == "test"].copy()
-    if training.empty or testing.empty:
-        raise ValueError("Dataset must have nonempty train and test partitions")
-    if "group_id" in frame:
-        if set(training["group_id"]) & set(testing["group_id"]):
-            raise ValueError("Group leakage between train and test partitions")
-
-    X_train, X_test = _features(training), _features(testing)
-    y_train = training["true_source_node"].astype(str)
-
-    models = {
+def _new_classifiers() -> dict[str, Pipeline]:
+    """Independent pipelines; every experiment receives fresh estimators."""
+    return {
         "Logistic Regression": Pipeline([
             ("fill", SimpleImputer(strategy="constant", fill_value=0.0)),
             ("scale", StandardScaler()),
@@ -120,27 +102,103 @@ def train_models(dataset_path: str | Path | None = None) -> ModelArtifacts:
             )),
         ]),
     }
-    for estimator in models.values():
+
+
+def _graph_test_predictions(testing: pd.DataFrame) -> list[str | None]:
+    """Score the blind graph estimator using observed held-out readings alone.
+
+    The source labels and scenario metadata are available in the test file
+    for evaluation, but they NEVER enter this prediction function.
+    """
+    predictions = []
+    for _, record in testing.iterrows():
+        observed = {
+            zone: None if pd.isna(record[f"{zone}_reading"])
+            else float(record[f"{zone}_reading"])
+            for zone in ZONES
+        }
+        guess, _ = graph_prediction(observed)
+        predictions.append(guess)
+    return predictions
+
+
+def train_models(
+    dataset_path: str | Path | None = None,
+    *,
+    augmentation_copies: int = 3,
+    dataset_bytes: bytes | None = None,
+    dataset_name: str | None = None,
+) -> ModelArtifacts:
+    """Fit robust ML models using training rows only; preserve a true control.
+
+    The reference classifiers are trained on the untouched training split.
+    The robust models receive those rows plus sparse, noise-perturbed *training*
+    views. Both are scored on the same unchanged held-out test partition.
+    Validation rows, if supplied, never become training examples.
+
+    The UI keeps the recognizable names "Logistic Regression" and
+    "Random Forest" for robust models, with "(Original)" references shown
+    side by side in held-out evaluation. No model is selected based on test
+    performance, and no performance improvement is presumed.
+    """
+    if dataset_bytes is None:
+        path = Path(dataset_path) if dataset_path is not None else default_dataset_path()
+        frame = read_dataset(dataset_path=path)
+        source_name = str(path)
+    else:
+        frame = read_dataset(dataset_bytes=dataset_bytes)
+        source_name = dataset_name or "Uploaded CSV (session only)"
+    validate_dataset_frame(frame)
+    data_domain = (
+        str(frame["data_domain"].iloc[0])
+        if "data_domain" in frame else "synthetic_aps"
+    )
+    independent_event_count = (
+        int(frame["group_id"].nunique())
+        if "group_id" in frame else len(frame)
+    )
+    training = frame[frame["split"] == "train"].copy()
+    testing = frame[frame["split"] == "test"].copy()
+
+    X_train, X_test = _features(training), _features(testing)
+    y_train = training["true_source_node"].astype(str)
+
+    # Reference controls use exactly the previous dataset representation.
+    reference_models = _new_classifiers()
+    for estimator in reference_models.values():
         estimator.fit(X_train, y_train)
 
-    graph = build_facility()
-    results = []
-    predictions = [("Strongest sensor", _baseline_predict(testing))]
-    predictions.extend(
-        (name, estimator.predict(X_test).tolist())
-        for name, estimator in models.items()
+    augmented_x, augmented_y = augment_sparse_training(
+        X_train, y_train, copies=augmentation_copies, seed=4240
     )
-    truths = testing["true_source_node"].astype(str).tolist()
+    models = _new_classifiers()
+    for estimator in models.values():
+        estimator.fit(augmented_x, augmented_y)
 
+    graph = build_facility() if data_domain == "synthetic_aps" else None
+    original = [(f"{name} (Original)", estimator.predict(X_test).tolist())
+                for name, estimator in reference_models.items()]
+    robust = [(name, estimator.predict(X_test).tolist())
+              for name, estimator in models.items()]
+    predictions = [("Strongest sensor", _baseline_predict(testing)), *original, *robust]
+    # Blind graph inference is always comparable: no privileged test metadata.
+    if data_domain == "synthetic_aps":
+        predictions.append((GRAPH_MODEL_NAME, _graph_test_predictions(testing)))
+    # The METEC field sensor geometry is not APS's eight-room graph.
+    # Never score blind graph inference against physically unrelated locations.
+
+    truths = testing["true_source_node"].astype(str).tolist()
+    results = []
     for model_name, guesses in predictions:
         for (_, record), truth, guess in zip(testing.iterrows(), truths, guesses):
             error = (
-                np.nan if guess is None
+                np.nan if guess is None or graph is None
                 else nx.shortest_path_length(graph, source=truth, target=str(guess))
             )
             results.append({
                 "run_id": str(record["run_id"]),
                 "scenario_type": str(record.get("scenario_type", "unknown")),
+                "observed_sensors": sum(pd.notna(record[f"{z}_reading"]) for z in ZONES),
                 "model": model_name,
                 "true_source": truth,
                 "predicted_source": guess,
@@ -156,11 +214,15 @@ def train_models(dataset_path: str | Path | None = None) -> ModelArtifacts:
     ).reset_index()
     return ModelArtifacts(
         models=models,
-        source_path=str(path),
+        source_path=source_name,
         train_count=len(training),
         test_count=len(testing),
         scores=scores,
         test_predictions=test_predictions,
+        augmented_train_count=len(augmented_x),
+        reference_models=reference_models,
+        data_domain=data_domain,
+        independent_event_count=independent_event_count,
     )
 
 
