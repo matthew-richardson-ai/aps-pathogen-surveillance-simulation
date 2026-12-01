@@ -26,7 +26,8 @@ from Localization.ml_pipeline import (
     train_models, predict_models, reading_features, default_dataset_path,
 )
 from Localization.dataset_catalog import (
-    bundled_dataset_paths, read_dataset, dataset_profile, MAX_UPLOAD_BYTES,
+    bundled_dataset_paths, dataset_display_name, read_dataset, dataset_profile,
+    MAX_UPLOAD_BYTES,
 )
 from Localization.graph_likelihood import GRAPH_MODEL_NAME, graph_prediction, source_posterior
 from Adaptive.sampler import source_prior, choose_next_zone_blind
@@ -515,10 +516,14 @@ with demo_tab:
 
     selected_dataset = st.session_state["aps_dataset_choice"]
     selected_name = (
-        "Upload a CSV" if selected_dataset == UPLOAD_DATASET_OPTION
-        else Path(selected_dataset).name
+        (
+            st.session_state.get("aps_uploaded_dataset_name", "").strip()
+            or getattr(st.session_state.get("aps_dataset_upload"), "name", "New Dataset")
+        )
+        if selected_dataset == UPLOAD_DATASET_OPTION
+        else dataset_display_name(selected_dataset)
     )
-    st.caption(f"**Selected dataset:** `{selected_name}`")
+    st.caption(f"**Selected dataset:** {selected_name}")
 
     dataset_ready = False
     with st.expander("Choose, inspect, or add a training dataset", expanded=False):
@@ -528,7 +533,7 @@ with demo_tab:
             format_func=lambda option: (
                 "Upload your own APS CSV (session only)"
                 if option == UPLOAD_DATASET_OPTION
-                else Path(option).name + (" (default)" if option == default_choice else " (historical)")
+                else dataset_display_name(option) + (" (default)" if option == default_choice else " (legacy)")
             ),
             on_change=reset_dataset_preparation,
         )
@@ -558,9 +563,8 @@ with demo_tab:
                 st.info("Select a CSV to preview its splits and enable model preparation.")
         else:
             st.caption(
-                "Repository dataset: " + selected_dataset + ". "
-                "Earlier CSVs may be missing the train/test partition columns "
-                "required by the current ML pipeline."
+                "File: " + selected_dataset + ". "
+                "Legacy CSVs may lack the required train/test split columns."
             )
         try:
             if selected_dataset == UPLOAD_DATASET_OPTION:
@@ -1134,7 +1138,7 @@ with models_tab:
         try:
             trained = load_ml_artifacts()
             st.caption(
-                f"Dataset: {Path(trained.source_path).name} | "
+                f"Dataset: {dataset_display_name(trained.source_path)} | "
                 f"Training: {trained.train_count:,} independent scenarios | "
                 f"Augmented training views: {trained.augmented_train_count:,} | "
                 f"Held-out test: {trained.test_count:,} untouched scenarios"
