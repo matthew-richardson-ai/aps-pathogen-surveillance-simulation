@@ -39,6 +39,16 @@ parameters. The Run Argmax Trials button evaluates only the training-free
 Argmax baseline and shows its accuracy, confusion matrix, graph error and
 missingness breakdown. See the saved evaluation for all-model comparisons.
 
+## Dataset selection and model provenance
+
+The default training CSV is `Justin/Data/outbreak_dataset_20261101_230700_744788.csv`, generated from APS's synthetic eight-zone simulator, not real-world pathogen data. Each independent event contains eight sensor readings, eight missingness flags, a hidden source label and metadata. Related failure groups are kept in one train/validation/test split.
+
+In **APS Demonstration**, open **Choose, inspect, or add a training dataset** to see the named file, event counts, partition sizes, and scenario categories. You can select another bundled CSV or **Upload your own APS CSV** and give it a display name. Uploaded files remain in the running Streamlit session, are never committed, and must be no larger than 20 MiB. They require `run_id`, `split`, `true_source_node`, and 16 zone reading/missing fields. Duplicate IDs, invalid labels, incorrect missing flags, and train/test group overlap are rejected. Historical CSVs without split labels cannot train the current pipeline.
+
+**Prepare ML Models** fits separate original and augmented scikit-learn Logistic Regression and Random Forest estimators using the selected training split and evaluates them on held-out tests. Changing the CSV resets the ready state; changes to the simulated scenario do not retrain. The Experiment Lab's 20 to 300 baseline trials do not use the selected training dataset. Saved `Results/Demo` model/sampling charts belong to the default dataset and are labeled accordingly when a different CSV is selected.
+
+The project uses existing supervised classifier architectures, with project-specific synthetic data generation, robust augmentation, graph-aware Bayesian inference, and active sampling logic.
+
 The full model, sampling, and technical sections are available for questions.
 
 ## Start and verify on Windows
@@ -74,10 +84,9 @@ The dashboard uses these measured results; numbers are not hard-coded.
 - **Adaptive Sensor Selection:** Choose a learned classifier or graph likelihood
   as the probability source. The entropy-based selector chooses one currently
   unobserved room. Random and information-gain policies each get one sample.
-- **Additional Reveal True Source controls:** The same reveal action is
-  available immediately beside the source predictions and repeated-trial graph.
-  Both buttons and the facility checkbox use synchronized Streamlit callbacks;
-  changing them never modifies the prediction algorithm.
+- **Reveal True Source controls:** The main reveal button is under the final
+  step of the APS Demonstration. The facility checkbox is synchronized with
+  it; revealing truth changes only scoring and visualization, not inference.
 - **Within-event Quick Takeaway:** The adaptive-sampling before/after table
   automatically counts changed predictions; once revealed, it summarizes exact
   matches and graph-distance improvements or regressions.
@@ -96,8 +105,8 @@ The dashboard uses these measured results; numbers are not hard-coded.
 | Method | Predictive evidence |
 |---|---|
 | **Argmax Baseline** | Picks the highest available observed sensor value; no fitting |
-| **Logistic Regression (Original)** | Original Justin training data, eight readings + eight missingness flags |
-| **Random Forest (Original)** | Original Justin training data and same 16 features |
+| **Logistic Regression (Original)** | Selected dataset's original training rows, eight readings + eight missingness flags |
+| **Random Forest (Original)** | Selected dataset's original training rows and same 16 features |
 | **Logistic Regression** | Original training rows plus three sparse/noisy *training-only* views per row |
 | **Random Forest** | Same augmented training views, same 16 inputs |
 | **Graph-Aware Bayesian Inference** | Observed readings, known graph topology and a fixed range of plausible (unknown) intensity/decay/noise values |
